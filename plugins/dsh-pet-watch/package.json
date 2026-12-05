@@ -1,0 +1,56 @@
+{
+  "name": "dsh-pet-watch",
+  "version": "0.3.2-fix.1",
+  "type": "module",
+  "description": "桌宠陪看：定时截屏，让视觉模型点评你正在看的画面，投喂给 dsh-pet 的气泡。Pet watch-along for DSH: screen sampling + a vision model + dsh-pet's bubble.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "desktop-pet",
+    "vision",
+    "screen-capture",
+    "companion"
+  ],
+  "license": "MIT",
+  "author": "learner202699",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/learner202699/dsh-pet-watch.git"
+  },
+  "homepage": "https://github.com/learner202699/dsh-pet-watch#readme",
+  "bugs": {
+    "url": "https://github.com/learner202699/dsh-pet-watch/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "watch_loop.py",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}

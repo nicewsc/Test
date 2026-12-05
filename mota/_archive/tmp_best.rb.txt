@@ -1,0 +1,95 @@
+  def self.best_gear
+    a = $game_actors[1]
+    stat_sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s + '|' + a.atkspeed.to_s
+    if @bg_sig != stat_sig
+      @bg_cache = {}
+      @bg_sig = stat_sig
+      @bg_rot = 0
+    end
+    @bg_cache = {} if @bg_cache.nil?
+    force = @force_refresh
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    slots = $game_variables[159]
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      cands.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    todo = []
+    if force
+      todo = cands
+    else
+      k = @bg_rot % cands.size
+      pair = cands[k]
+      eid0 = pair[1].name.to_s[6, 3].to_i
+      todo.push(pair) if @bg_cache[eid0].nil?
+      todo.push(cands[(k + 1) % cands.size]) if todo.size < 2
+    end
+    @bg_rot = (@bg_rot + 1) % cands.size
+    for pair in todo
+      e = pair[1]
+      eid = e.name.to_s[6, 3].to_i
+      next if @bg_cache[eid] != nil
+      cur = a.equip_id.clone
+      base = -1
+      begin
+        base = Enemy_property.new(eid, e.id).got_damage
+      rescue
+        base = -1
+      end
+      best = cur.clone
+      bestd = base
+      if base >= 0
+        rounds = 0
+        while rounds < 2
+          improved = false
+          for slot in 0...slots
+            for gid in owned
+              next if best.include?(gid)
+              trial = best.clone
+              trial[slot] = gid
+              d = -1
+              begin
+                a.equip_id = trial
+                d = Enemy_property.new(eid, e.id).got_damage
+              rescue
+                d = -1
+              end
+              a.equip_id = best
+              if d >= 0 and (bestd < 0 or d < bestd)
+                best = trial
+                bestd = d
+                improved = true
+              end
+            end
+          end
+          rounds += 1
+          break unless improved
+        end
+      end
+      a.equip_id = cur
+      ids = []
+      for i in 0...slots
+        ids.push(best[i].nil? ? 0 : best[i])
+      end
+      @bg_cache[eid] = '{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"best":[' + ids.join(',') + '],"dmg":' + bestd.to_s + '}'
+    end
+    out = []
+    for pair in cands
+      eid = pair[1].name.to_s[6, 3].to_i
+      out.push(@bg_cache[eid]) if @bg_cache[eid] != nil
+    end
+    '[' + out.join(',') + ']'
+  end

@@ -1,0 +1,25 @@
+{
+  "name": "dsh-bg-image",
+  "version": "0.1.0",
+  "private": true,
+  "description": "背景图：给 DSH 的会话列铺一张低不透明度的模糊背景，保留原生主题与可读性。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

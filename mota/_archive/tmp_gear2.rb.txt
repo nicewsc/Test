@@ -1,0 +1,89 @@
+  def self.gear_trial
+    a = $game_actors[1]
+    stat_sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s + '|' + a.atkspeed.to_s
+    if @gt_stat_sig != stat_sig
+      @gt_cache = {}
+      @gt_stat_sig = stat_sig
+    end
+    @gt_cache = {} if @gt_cache.nil?
+    force = @force_refresh
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    slots = $game_variables[159]
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      cands.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    todo = []
+    todo_ids = {}
+    if force
+      todo = cands
+    else
+      k = 0
+      while k < cands.size and k < 5
+        e = cands[k][1]
+        todo.push(cands[k])
+        todo_ids[e.name.to_s[6, 3].to_i] = true
+        k += 1
+      end
+      lazy = 0
+      for pair in cands
+        eid = pair[1].name.to_s[6, 3].to_i
+        next if @gt_cache[eid] != nil or todo_ids[eid]
+        todo.push(pair)
+        todo_ids[eid] = true
+        lazy += 1
+        break if lazy >= 2
+      end
+    end
+    for pair in todo
+      e = pair[1]
+      eid = e.name.to_s[6, 3].to_i
+      base = -1
+      begin
+        base = Enemy_property.new(eid, e.id).got_damage
+      rescue
+        base = -1
+      end
+      items = []
+      eq = a.equip_id.clone
+      for gid in owned
+        next if eq.include?(gid)
+        for slot in 0...slots
+          old = eq[slot]
+          dmg = -1
+          begin
+            eq[slot] = gid
+            a.equip_id = eq.clone
+            dmg = Enemy_property.new(eid, e.id).got_damage
+          rescue
+          end
+          eq[slot] = old
+          a.equip_id = eq.clone
+          items.push('{"id":' + gid.to_s + ',"slot":' + (slot + 1).to_s + ',"dmg":' + dmg.to_s + '}')
+        end
+      end
+      @gt_cache[eid] = '{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"items":[' + items.join(',') + ']}'
+    end
+    out = []
+    seen = {}
+    for pair in cands
+      eid = pair[1].name.to_s[6, 3].to_i
+      next if seen[eid]
+      seen[eid] = true
+      out.push(@gt_cache[eid]) if @gt_cache[eid] != nil
+    end
+    '[' + out.join(',') + ']'
+  end

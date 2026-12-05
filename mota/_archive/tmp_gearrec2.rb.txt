@@ -1,0 +1,194 @@
+  def self.gr_test(a, eid, ev, slots, s, gid, old)
+    added = false
+    begin
+      if gid != 0 && $game_party.weapon_number(gid) <= 0
+        $game_party.gain_weapon(gid, 1)
+        added = true
+      end
+      a.equip(s, gid)
+    rescue
+      return -1
+    ensure
+      begin
+        a.equip(s, old == nil ? 0 : old)
+      rescue
+      end
+      if added
+        begin
+          $game_party.lose_weapon(gid, 1)
+        rescue
+        end
+      end
+    end
+    -1
+  end
+  def self.gr_eval(a, eid, ev, slots, s, gid, old)
+    added = false
+    d = -1
+    begin
+      if gid != 0 && $game_party.weapon_number(gid) <= 0
+        $game_party.gain_weapon(gid, 1)
+        added = true
+      end
+      a.equip(s, gid)
+      d = Enemy_property.new(eid, ev.id).got_damage
+    rescue
+      d = -1
+    ensure
+      begin
+        a.equip(s, old == nil ? 0 : old)
+      rescue
+      end
+      if added
+        begin
+          $game_party.lose_weapon(gid, 1)
+        rescue
+        end
+      end
+    end
+    d
+  end
+  def self.gear_recommend
+    a = $game_actors[1]
+    a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+    while a.equip_id.size < 6
+      a.equip_id.push(0)
+    end
+    slots = $game_variables[159]
+    sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s
+    @gr_tick = (@gr_tick || 0) + 1
+    return if (@gr_tick % 10) != 0
+    return if @gr_sig == sig && @gr_done
+    @gr_sig = sig
+    @gr_done = true
+    px = $game_player.x
+    py = $game_player.y
+    target = nil
+    best_dis = 999
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      dis = (e.x - px).abs + (e.y - py).abs
+      if dis < best_dis
+        best_dis = dis
+        target = e
+      end
+    end
+    return if target.nil?
+    eid = target.name.to_s[6, 3].to_i
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    base = -1
+    begin
+      base = Enemy_property.new(eid, target.id).got_damage
+    rescue
+      base = -1
+    end
+    return if base < 0
+    best_d = base
+    best_ids = []
+    i = 0
+    while i < slots
+      best_ids.push(a.equip_id[i].nil? ? 0 : a.equip_id[i])
+      i += 1
+    end
+    rounds = 0
+    while rounds < 2
+      improved = false
+      s = 0
+      while s < slots
+        old = best_ids[s]
+        cands = [0]
+        owned.each { |g| cands.push(g) }
+        ci = 0
+        while ci < cands.size
+          gid = cands[ci]
+          ci += 1
+          next if gid != 0 && gid == old
+          next if gid != 0 && best_ids.include?(gid) && gid != old
+          d = gr_eval(a, eid, target, slots, s, gid, a.equip_id[s])
+          if d >= 0 && d < best_d
+            best_d = d
+            best_ids[s] = gid
+            improved = true
+            old = gid
+          end
+        end
+        s += 1
+      end
+      rounds += 1
+      break unless improved
+    end
+    if slots >= 2 && base > 0
+      s1 = 0
+      while s1 < slots
+        s2 = s1 + 1
+        while s2 < slots
+          c1 = [0]
+          owned.each { |g| c1.push(g) }
+          c1.each do |g1|
+            c2 = [0]
+            owned.each { |g| c2.push(g) }
+            c2.each do |g2|
+              next if g1 == g2 && g1 != 0
+              apply_pair(a, slots, s1, g1, s2, g2)
+              d = -1
+              begin
+                d = Enemy_property.new(eid, target.id).got_damage
+              rescue
+                d = -1
+              end
+              restore_pair(a, s1, s2)
+              if d >= 0 && d < best_d
+                best_d = d
+                best_ids = Array.new(slots, 0)
+                i = 0
+                while i < slots
+                  best_ids[i] = a.equip_id[i].nil? ? 0 : a.equip_id[i]
+                  i += 1
+                end
+                best_ids[s1] = g1
+                best_ids[s2] = g2
+              end
+            end
+          end
+          s2 += 1
+        end
+        s1 += 1
+      end
+    end
+    begin
+      f = File.open('dsh_gear.txt', 'wb')
+      f.write(eid.to_s + '|' + base.to_s + '|' + best_ids.join(',') + '|' + best_d.to_s)
+      f.close
+    rescue
+    end
+  end
+  def self.apply_pair(a, slots, s1, g1, s2, g2)
+    @gr_old1 = a.equip_id[s1]
+    @gr_old2 = a.equip_id[s2]
+    begin
+      a.equip(s1, g1)
+    rescue
+    end
+    begin
+      a.equip(s2, g2)
+    rescue
+    end
+  end
+  def self.restore_pair(a, s1, s2)
+    begin
+      a.equip(s1, @gr_old1 == nil ? 0 : @gr_old1)
+    rescue
+    end
+    begin
+      a.equip(s2, @gr_old2 == nil ? 0 : @gr_old2)
+    rescue
+    end
+  end

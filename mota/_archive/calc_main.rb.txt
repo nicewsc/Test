@@ -1,0 +1,50 @@
+# 计算专用实例：脚本加载时直接执行计算，然后退出（不进入游戏主循环）
+begin
+  CALC_HOME = 'C:/Users/wsc/Desktop/永不复苏2.0正式版'
+  def calc_log(msg)
+    begin
+      f = File.open(CALC_HOME + '/calc_log.txt', 'ab')
+      f.write(msg.to_s + 10.chr)
+      f.close
+    rescue
+    end
+  end
+  raw = File.read(CALC_HOME + '/dsh_world.bin')
+  data = Marshal.load(raw)
+  $game_actors = data[:actors]
+  $game_party = data[:party]
+  $game_variables = data[:vars]
+  $game_switches = data[:switches]
+  req = File.read(CALC_HOME + '/calc_req.txt').strip
+  parts = req.split('|')
+  eid = parts[0].to_i
+  slots = parts[2].to_i
+  slots = 6 if slots <= 0
+  a = $game_actors[1]
+  out = []
+  parts[1].split(';').each do |one|
+    next if one.strip == ''
+    arr = one.split(',').map { |x| x.to_i }
+    arr = arr[0, slots]
+    while arr.size < slots
+      arr.push(0)
+    end
+    a.equip_id = arr
+    d = -1
+    begin
+      d = Enemy_property.new(eid).got_damage
+    rescue => e
+      d = -1
+      calc_log('ERR ' + e.message.to_s)
+    end
+    out.push(arr.join(',') + '|' + d.to_s)
+  end
+  File.open(CALC_HOME + '/calc_resp.txt', 'wb') { |f| f.write(out.join(10.chr)) }
+  calc_log('OK eid=' + eid.to_s + ' n=' + out.size.to_s)
+rescue => e
+  begin
+    File.open(CALC_HOME + '/calc_log.txt', 'ab') { |f| f.write('FATAL ' + e.message.to_s + ' @ ' + e.backtrace.to_s + 10.chr) }
+  rescue
+  end
+end
+exit

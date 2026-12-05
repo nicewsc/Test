@@ -1,0 +1,47 @@
+  def self.snap_state(a)
+    {
+      :eq => a.equip_id.clone,
+      :v285 => ($game_variables[285].is_a?(Array) ? $game_variables[285].clone : nil),
+      :party => ($game_party.instance_variable_get('@weapons').is_a?(Hash) ? $game_party.instance_variable_get('@weapons').clone : nil),
+      :hp => a.hp,
+      :sp => a.sp,
+      :hprate => a.hprate,
+      :sprate => a.sprate
+    }
+  end
+  def self.restore_state(a, s)
+    begin
+      a.equip_id = s[:eq].clone
+      if s[:v285] != nil
+        $game_variables[285] = s[:v285].clone
+      end
+      if s[:party] != nil
+        $game_party.instance_variable_set('@weapons', s[:party].clone)
+      end
+      a.hp = s[:hp]
+      a.sp = s[:sp]
+      a.hprate = s[:hprate]
+      a.sprate = s[:sprate]
+    rescue
+    end
+  end
+  def self.equip_eval(a, eid, ev, arr, slots)
+    s = snap_state(a)
+    d = -1
+    begin
+      i = 0
+      while i < slots
+        a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+        cur = a.equip_id[i]
+        val = arr[i] == nil ? 0 : arr[i]
+        a.equip(i, val) if cur != val
+        i += 1
+      end
+      d = Enemy_property.new(eid, ev.id).got_damage
+    rescue
+      d = -1
+    ensure
+      restore_state(a, s)
+    end
+    d
+  end

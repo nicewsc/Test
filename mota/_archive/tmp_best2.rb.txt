@@ -1,0 +1,84 @@
+  def self.best_gear
+    a = $game_actors[1]
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    slots = $game_variables[159]
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      cands.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    todo = []
+    k = 0
+    while k < cands.size and k < 3
+      todo.push(cands[k])
+      k += 1
+    end
+    out = []
+    for pair in todo
+      e = pair[1]
+      eid = e.name.to_s[6, 3].to_i
+      cur = a.equip_id.clone
+      base = -1
+      bestsp = -1
+      begin
+        pr = Enemy_property.new(eid, e.id)
+        base = pr.got_damage
+        bestsp = pr.got_spcost
+      rescue
+        base = -1
+      end
+      best = cur.clone
+      bestd = base
+      if base >= 0
+        rounds = 0
+        while rounds < 2
+          improved = false
+          for slot in 0...slots
+            for gid in owned
+              next if best.include?(gid)
+              trial = best.clone
+              trial[slot] = gid
+              d = -1
+              sp2 = -1
+              begin
+                a.equip_id = trial
+                pr2 = Enemy_property.new(eid, e.id)
+                d = pr2.got_damage
+                sp2 = pr2.got_spcost
+              rescue
+                d = -1
+              end
+              a.equip_id = best
+              if d >= 0 and (bestd < 0 or d < bestd)
+                best = trial
+                bestd = d
+                bestsp = sp2
+                improved = true
+              end
+            end
+          end
+          rounds += 1
+          break unless improved
+        end
+      end
+      a.equip_id = cur
+      ids = []
+      for i in 0...slots
+        ids.push(best[i].nil? ? 0 : best[i])
+      end
+      out.push('{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"best":[' + ids.join(',') + '],"dmg":' + bestd.to_s + ',"sp":' + (bestsp || -1).to_s + '}')
+    end
+    '[' + out.join(',') + ']'
+  end

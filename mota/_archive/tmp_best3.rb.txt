@@ -1,0 +1,131 @@
+  def self.eval_loadout(a, eid, ev, arr, slots)
+    old = a.equip_id.clone
+    i = 0
+    while i < slots
+      try_equip(a, i, arr[i])
+      i += 1
+    end
+    d = -1
+    begin
+      d = Enemy_property.new(eid, ev.id).got_damage
+    rescue
+      d = -1
+    end
+    i = 0
+    while i < old.size
+      try_equip(a, i, old[i])
+      i += 1
+    end
+    d
+  end
+  def self.best_gear
+    a = $game_actors[1]
+    a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+    while a.equip_id.size < 6
+      a.equip_id.push(0)
+    end
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    slots = $game_variables[159]
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      cands.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    out = []
+    limit = cands.size < 8 ? cands.size : 8
+    idx = 0
+    while idx < limit
+      ev = cands[idx][1]
+      eid = ev.name.to_s[6, 3].to_i
+      cur = a.equip_id.clone
+      base = eval_loadout(a, eid, ev, cur, slots)
+      best = cur.clone
+      bestd = base
+      if base >= 0
+        cand_list = owned.clone
+        cand_list.push(0)
+        rounds = 0
+        while rounds < 3
+          improved = false
+          s = 0
+          while s < slots
+            c = 0
+            while c < cand_list.size
+              gid = cand_list[c]
+              c += 1
+              next if gid != 0 && best.include?(gid)
+              trial = best.clone
+              trial[s] = gid
+              d = eval_loadout(a, eid, ev, trial, slots)
+              if d >= 0 && (bestd < 0 || d < bestd)
+                best = trial
+                bestd = d
+                improved = true
+              end
+            end
+            s += 1
+          end
+          rounds += 1
+          break unless improved
+        end
+        if idx < 2 && slots >= 2
+          pr = 0
+          while pr < 2
+            moved = false
+            s1 = 0
+            while s1 < slots
+              s2 = s1 + 1
+              while s2 < slots
+                c1 = 0
+                while c1 < cand_list.size
+                  g1 = cand_list[c1]
+                  c1 += 1
+                  c2 = 0
+                  while c2 < cand_list.size
+                    g2 = cand_list[c2]
+                    c2 += 1
+                    next if g1 == g2
+                    next if (g1 != 0 && best.include?(g1)) || (g2 != 0 && best.include?(g2))
+                    trial = best.clone
+                    trial[s1] = g1
+                    trial[s2] = g2
+                    d = eval_loadout(a, eid, ev, trial, slots)
+                    if d >= 0 && (bestd < 0 || d < bestd)
+                      best = trial
+                      bestd = d
+                      moved = true
+                    end
+                  end
+                end
+                s2 += 1
+              end
+              s1 += 1
+            end
+            pr += 1
+            break unless moved
+          end
+        end
+      end
+      ids = []
+      i = 0
+      while i < slots
+        ids.push(best[i].nil? ? 0 : best[i])
+        i += 1
+      end
+      out.push('{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"best":[' + ids.join(',') + '],"dmg":' + bestd.to_s + ',"sp":-1}')
+      idx += 1
+    end
+    '[' + out.join(',') + ']'
+  end

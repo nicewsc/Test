@@ -1,0 +1,52 @@
+  def self.mob_steps
+    px = $game_player.x
+    py = $game_player.y
+    w = $game_map.width
+    h = $game_map.height
+    dist = {}
+    dist[[px, py]] = 0
+    qx = [px]
+    qy = [py]
+    head = 0
+    dirs = [[0, -1, 8], [0, 1, 2], [-1, 0, 4], [1, 0, 6]]
+    while head < qx.size
+      cx = qx[head]
+      cy = qy[head]
+      head += 1
+      cd = dist[[cx, cy]]
+      dirs.each do |d|
+        nx = cx + d[0]
+        ny = cy + d[1]
+        next if nx < 0 || ny < 0 || nx >= w || ny >= h
+        next if dist.key?([nx, ny])
+        ok = false
+        begin
+          ok = $game_player.passable?(nx, ny, d[2])
+        rescue
+          ok = false
+        end
+        next unless ok
+        dist[[nx, ny]] = cd + 1
+        qx.push(nx)
+        qy.push(ny)
+      end
+    end
+    out = []
+    for e in $game_map.events.values
+      next if e.nil?
+      nm = e.name.to_s
+      next unless nm[0, 6] == '怪物'
+      eid = nm[6, 3].to_i
+      best = -1
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].each do |d|
+        nx = e.x + d[0]
+        ny = e.y + d[1]
+        v = dist[[nx, ny]]
+        if v != nil && (best < 0 || v < best)
+          best = v
+        end
+      end
+      out.push([e.x, e.y, eid, best])
+    end
+    '[' + out.map { |a| '[' + a[0].to_s + ',' + a[1].to_s + ',' + a[2].to_s + ',' + a[3].to_s + ']' }.join(',') + ']'
+  end

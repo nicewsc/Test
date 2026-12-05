@@ -1,0 +1,71 @@
+  def self.gear_trial
+    a = $game_actors[1]
+    stat_sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s + '|' + a.atkspeed.to_s
+    if @gt_stat_sig != stat_sig
+      @gt_cache = {}
+      @gt_stat_sig = stat_sig
+      @gt_rot = 0
+    end
+    @gt_cache = {} if @gt_cache.nil?
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    slots = $game_variables[159]
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      d = (e.x - px).abs + (e.y - py).abs
+      cands.push([d, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    batch = 4
+    @gt_rot = 0 if @gt_rot.nil?
+    for k in 0...batch
+      idx = (@gt_rot + k) % cands.size
+      pair = cands[idx]
+      e = pair[1]
+      eid = e.name.to_s[6, 3].to_i
+      next if @gt_cache[eid] != nil
+      base = -1
+      begin
+        base = Enemy_property.new(eid, e.id).got_damage
+      rescue
+        base = -1
+      end
+      items = []
+      eq = a.equip_id.clone
+      for gid in owned
+        next if eq.include?(gid)
+        for slot in 0...slots
+          old = eq[slot]
+          dmg = -1
+          begin
+            eq[slot] = gid
+            a.equip_id = eq.clone
+            dmg = Enemy_property.new(eid, e.id).got_damage
+          rescue
+          end
+          eq[slot] = old
+          a.equip_id = eq.clone
+          items.push('{"id":' + gid.to_s + ',"slot":' + (slot + 1).to_s + ',"dmg":' + dmg.to_s + '}')
+        end
+      end
+      @gt_cache[eid] = '{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"items":[' + items.join(',') + ']}'
+    end
+    @gt_rot = (@gt_rot + batch) % cands.size
+    out = []
+    for pair in cands
+      eid = pair[1].name.to_s[6, 3].to_i
+      out.push(@gt_cache[eid]) if @gt_cache[eid] != nil
+    end
+    '[' + out.join(',') + ']'
+  end

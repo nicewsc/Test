@@ -1,0 +1,896 @@
+# 常驻计算实例：加载世界 → 循环等待请求 → 计算 → 继续等（带心跳）
+# 计算副本专用：缺失事件（影子/分身）返回安全默认值，避免整场评估崩掉
+class NilClass
+  def hunt; 0; end
+  def enemy_fuck; 0; end
+  def enemy_blacktea; 0; end
+  def enemy_hp; 0; end
+  def enemy_snake; false; end
+  def enemy_freeze; false; end
+  def rape?; false; end
+  def dead?; true; end
+  def enemy?; false; end
+  def x; 0; end
+  def y; 0; end
+  def id; 0; end
+  def name; ''; end
+  def level; 0; end
+  def enemy_id; 0; end
+  def enemy_level; 0; end
+end
+
+CALC_HOME = ENV['CALC_IO'] || 'C:/Users/wsc/Desktop/MagicTower/helper/io'
+REQ = CALC_HOME + '/calc_req.txt'
+RESP = CALC_HOME + '/calc_resp.txt'
+WORLD = CALC_HOME + '/dsh_world.bin'
+CACHE = CALC_HOME + '/calc_cache.txt'
+LOG = CALC_HOME + '/calc_log.txt'
+BEAT = CALC_HOME + '/calc_heartbeat.txt'
+EXACT = CALC_HOME + '/dsh_mobexact.txt'
+CUR = CALC_HOME + '/dsh_mobcur.txt'
+
+def calc_log(msg)
+  begin
+    f = File.open(LOG, 'ab')
+    f.write(msg.to_s + 10.chr)
+    f.close
+  rescue
+  end
+end
+
+def beat(tag)
+  begin
+    f = File.open(BEAT, 'wb')
+    f.write(tag.to_s + '|' + Time.now.to_f.to_s)
+    f.close
+  rescue
+  end
+end
+
+def dsh_fnv(str)
+  h = 2166136261
+  str.each_byte do |b|
+    h = ((h ^ b) * 16777619) & 0xffffffff
+  end
+  h
+end
+
+# 调试：记录每次伤害增量
+begin
+  class Enemy_property
+    if !method_defined?(:dsh_orig_edamage_set)
+      alias dsh_orig_edamage_set edamage=
+      def edamage=(v)
+        if $dsh_dbg_mode
+          begin
+            @dsh_dmg_log ||= []
+            _old = (@dsh_dmg || 0)
+            _tc = (@turncount rescue -1).to_i
+            @dsh_dmg_log.push([_tc, (v - _old).to_i])
+            @dsh_dmg = v
+          rescue
+          end
+        end
+        dsh_orig_edamage_set(v)
+      end
+    end
+  end
+rescue
+end
+
+$dsh_force_miss = nil
+begin
+  class Game_Actor
+    if !method_defined?(:dsh_orig_miss)
+      alias dsh_orig_miss miss
+      def miss(base=false)
+        return $dsh_force_miss if $dsh_force_miss != nil
+        dsh_orig_miss(base)
+      end
+    end
+  end
+rescue
+end
+
+begin
+  class Enemy_property
+    if !method_defined?(:dsh_orig_enemy_skill)
+      alias dsh_orig_enemy_skill enemy_skill
+      def enemy_skill(q, first=0)
+        return 0 if $dsh_skip_skill
+        if $dsh_dbg_mode
+          begin
+            @dsh_skill_log ||= []
+            @dsh_skill_log.push([q, (@turncount rescue -1), (@efight[q][@eturn[q]] rescue nil), (@ehp[q] rescue nil)])
+          rescue
+          end
+        end
+        dsh_orig_enemy_skill(q, first)
+      end
+    end
+  end
+rescue
+end
+
+HUNT = CALC_HOME + '/dsh_hunt.txt'
+$dsh_hunt = {}
+$dsh_hunt_mt = nil
+def load_hunt
+  begin
+    return unless File.exist?(HUNT)
+    mt = File.mtime(HUNT).to_i
+    return if mt == $dsh_hunt_mt
+    $dsh_hunt_mt = mt
+    h = {}
+    File.open(HUNT, 'rb') { |f| f.read }.split(10.chr).each do |ln|
+      next if ln.strip == ''
+      a = ln.split("\t")
+      next if a.size < 2
+      h[a[0].to_i] = a[1]
+    end
+    $dsh_hunt = h
+  rescue
+  end
+end
+def mk_prop(eid, evid)
+  h = $dsh_hunt[eid]
+  if h != nil && h.to_s.size > 0
+    i = h.index('|')
+    if i == nil
+      return Enemy_property.new(h, evid)
+    else
+      return Enemy_property.new(h[0, i], evid, h[i + 1, h.size - i - 1])
+    end
+  end
+  Enemy_property.new(eid, evid)
+end
+
+def load_world
+  if !FileTest.exist?(WORLD)
+    calc_log('WORLD missing (skip)')
+    return false
+  end
+  begin
+    raw = File.open(WORLD, 'rb') { |f| f.read }
+  rescue => e
+    calc_log('WORLD read error: ' + e.message.to_s)
+    return false
+  end
+  begin
+    _crc_path = WORLD + '.crc'
+    if FileTest.exist?(_crc_path)
+      _ok = false
+      2.times do |_try|
+        _spec = File.open(_crc_path, 'rb') { |f| f.read }.strip
+        _want = _spec.split(':')
+        if _want.size == 2 && _want[0].to_i == dsh_fnv(raw) && _want[1].to_i == raw.size
+          _ok = true
+          break
+        end
+        sleep(0.15) if _try == 0
+        begin
+          raw = File.open(WORLD, 'rb') { |f| f.read }
+        rescue
+        end
+      end
+      if !_ok
+        calc_log('WORLD CRC MISMATCH (skip this reload)')
+        return false
+      end
+    else
+      calc_log('WORLD CRC missing (unverified)')
+    end
+  rescue
+  end
+  data = Marshal.load(raw)
+  $game_actors = data[:actors]
+  begin
+    if data[:mstates].is_a?(Array)
+      $game_actors[1].instance_variable_set('@states', data[:mstates])
+    end
+  rescue
+  end
+  $game_party = data[:party]
+  $game_variables = data[:vars]
+  $game_switches = data[:switches]
+  if data[:self_switches] != nil
+    $game_self_switches = data[:self_switches]
+  else
+    $game_self_switches = Game_SelfSwitches.new
+  end
+  begin
+    $new_map = data[:new_map] if data[:new_map] != nil
+  rescue
+  end
+  $new_map = [] if $new_map.nil?
+  $movedevents = {} if $movedevents.nil?
+  begin
+    $game_system = Game_System.new
+    $game_temp = Game_Temp.new
+    $game_screen = Game_Screen.new
+    $game_player = Game_Player.new
+  rescue
+  end
+  begin
+    $data_actors ||= load_data('Data/Actors.rxdata')
+    $data_classes ||= load_data('Data/Classes.rxdata')
+    $data_skills ||= load_data('Data/Skills.rxdata')
+    $data_items ||= load_data('Data/Items.rxdata')
+    $data_weapons ||= load_data('Data/Weapons.rxdata')
+    $data_armors ||= load_data('Data/Armors.rxdata')
+    $data_enemies ||= load_data('Data/Enemies.rxdata')
+    $data_troops ||= load_data('Data/Troops.rxdata')
+    $data_states ||= load_data('Data/States.rxdata')
+    $data_animations ||= load_data('Data/Animations.rxdata')
+    $data_tilesets ||= load_data('Data/Tilesets.rxdata')
+    $data_common_events ||= load_data('Data/CommonEvents.rxdata')
+    $data_system ||= load_data('Data/System.rxdata')
+    $data_mapinfos ||= load_data('Data/MapInfos.rxdata')
+    $data_mapname ||= load_data('Data/MapInfos.rxdata')
+  rescue => e
+    calc_log('DATA ' + e.message.to_s)
+  end
+  $dsh_syn163 = nil
+  begin
+    $dsh_syn163 = data[:vars][163]
+  rescue
+  end
+  $game_map = Game_Map.new
+  $dsh_syn = nil
+  begin
+    $dsh_syn = [$game_variables[163], $game_variables[292]]
+  rescue
+  end
+  _syn_saved = $dsh_syn
+  begin
+    calc_log('SYN load=' + $dsh_syn.inspect.to_s)
+  rescue
+  end
+  begin
+    _syn_saved = [$game_variables[163], $game_variables[292]]
+  rescue
+  end
+  begin
+    $game_map.setup(data[:map_id] || 1)
+    begin
+      if _syn_saved
+        $game_variables[163] = _syn_saved[0]
+        $game_variables[292] = _syn_saved[1]
+      end
+    rescue
+    end
+    calc_log('WORLD map=' + data[:map_id].to_s + ' ev=' + ($game_map.events == nil ? 'nil' : $game_map.events.size.to_s))
+  rescue => e
+    calc_log('MAP ' + e.message.to_s)
+    begin
+      calc_log('MAPBT ' + (e.backtrace || []).first(4).join(' | '))
+    rescue
+    end
+  end
+  begin
+    $game_player.moveto(0, 0)
+  rescue
+  end
+  begin
+    Monster.Load
+  rescue => e
+    calc_log('MLOAD ' + e.message.to_s)
+  end
+  begin
+    Monster.equipLoad
+  rescue => e
+    calc_log('ELOAD ' + e.message.to_s)
+  end
+  begin
+    EnemyReady.refresh
+  rescue => e
+    calc_log('EREADY ' + e.message.to_s)
+  end
+  begin
+    @pristine_actor = Marshal.dump($game_actors[1])
+  rescue => e
+    calc_log('PRISTINE ' + e.message.to_s)
+  end
+end
+
+def vr_apply(vr)
+  return nil if vr == nil
+  saved = {}
+  vr.each do |pair|
+    idx = pair[0]
+    val = pair[1]
+    begin
+      saved[idx] = $game_variables[idx]
+      $game_variables[idx] = val
+    rescue
+    end
+  end
+  saved
+end
+
+def vr_restore(saved)
+  return if saved == nil
+  saved.each do |idx, old|
+    begin
+      $game_variables[idx] = old
+    rescue
+    end
+  end
+end
+
+def charge_apply(chrgs)
+  return nil if chrgs == nil
+  saved = {}
+  chrgs.each do |pair|
+    idx = pair[0]
+    val = pair[1]
+    old = nil
+    begin
+      old = $game_variables[181][idx]
+    rescue
+      old = nil
+    end
+    saved[idx] = old
+    begin
+      $game_variables[181][idx] = val
+    rescue
+    end
+  end
+  saved
+end
+
+def charge_restore(saved)
+  return if saved == nil
+  saved.each do |idx, old|
+    begin
+      $game_variables[181][idx] = old
+    rescue
+    end
+  end
+end
+
+def passive_apply(pas)
+  return nil if pas == nil
+  # 新协议：pas 直接是「生效被动技能 id」（226/227），写变量 284
+  if pas > 200
+    old = nil
+    begin
+      old = [$game_variables[284]]
+      $game_variables[284] = pas
+    rescue
+    end
+    return [:var284, old]
+  end
+  old = [$game_switches[69], $game_switches[206]]
+  v = (pas == 1)
+  $game_switches[69] = v
+  $game_switches[206] = v
+  old
+end
+
+def passive_restore(old)
+  return if old == nil
+  if old.is_a?(Array) && old[0] == :var284
+    begin
+      $game_variables[284] = old[1][0]
+    rescue
+    end
+    return
+  end
+  $game_switches[69] = old[0]
+  $game_switches[206] = old[1]
+end
+
+def load_cache
+  cache = {}
+  begin
+    if File.exist?(CACHE)
+      txt = File.open(CACHE, 'rb') { |f| f.read }
+      txt.split(10.chr).each do |ln|
+        next if ln.strip == ''
+        idx = ln.rindex('|')
+        cache[ln[0, idx]] = ln[(idx + 1)..-1].to_i if idx != nil
+      end
+    end
+  rescue => e
+    calc_log('CERR ' + e.message.to_s)
+  end
+  cache
+end
+
+def save_cache(cache)
+  begin
+    File.open(CACHE, 'wb') do |f|
+      cache.each_key { |k| f.write(k + '|' + cache[k].to_s + 10.chr) }
+    end
+  rescue
+  end
+end
+
+def process_request(cache)
+  a = $game_actors[1]
+  sig = 'V4|' + ($game_map == nil ? 0 : $game_map.map_id).to_s + '|L' + a.level.to_s + '|C' + (a.class_id rescue 0).to_s + '|H' + ((a.hp * 50) / (a.maxhp > 0 ? a.maxhp : 1)).to_s
+  begin
+    sig += '|S' + [a.atk, a.pdef, a.mdef, a.str, a.dex, a.int, a.agi].join(',')
+    sig += '|K' + (a.skills || []).join(',')
+  rescue
+  end
+  base_actor = (@pristine_actor != nil ? @pristine_actor : Marshal.dump($game_actors[1]))
+  begin
+    saved_combo = ($game_variables[183].is_a?(Array) ? $game_variables[183].clone : [])
+  rescue
+    saved_combo = []
+  end
+  req = File.read(REQ).strip
+  if req.size > 4000000
+    calc_log('REQ too large: ' + req.size.to_s)
+    req = ''
+  end
+  out = []
+  exact_lines = []
+  hit = 0
+  total = 0
+  req.split(10.chr).each do |line|
+    next if line.strip == ''
+    parts = line.split('|')
+    next if parts.size < 3
+    eid = parts[0].to_i
+    slots = parts[2].to_i
+    slots = 6 if slots <= 0
+    if eid <= 0 || eid > 5000 || slots > 12
+      next
+    end
+    evid = 0
+    evid = parts[3].to_i if parts.size > 3
+    tag = parts.size > 4 ? parts[4].to_s.strip : ''
+    pas = nil
+    if parts.size > 6 && parts[6].to_s.strip != ''
+      begin
+        pas = parts[6].to_i
+      rescue
+        pas = nil
+      end
+    end
+    chrgs = nil
+    if parts.size > 7 && parts[7].to_s.strip != ''
+      begin
+        chrgs = parts[7].to_s.strip.split(';').map do |kv|
+          a = kv.split(':')
+          [a[0].to_i, a[1].to_i]
+        end
+      rescue
+        chrgs = nil
+      end
+    end
+    vrovr = nil
+    if parts.size > 8 && parts[8].to_s.strip != ''
+      begin
+        vrovr = parts[8].to_s.strip.split(';').map do |kv|
+          a = kv.split('=')
+          [a[0].to_i, a[1].to_i]
+        end
+      rescue
+        vrovr = nil
+      end
+    end
+    if tag[0, 1] == 'y'
+      $dsh_skip_skill = true
+      tag = tag[1..-1]
+    end
+    if tag[0, 1] == 'x' && tag.size > 1
+      begin
+        $dsh_force_miss = tag[1..-1].to_f / 100.0
+      rescue
+        $dsh_force_miss = nil
+      end
+      tag = ''
+    end
+    pre_arr = nil
+    if tag[0, 1] == 'p'
+      begin
+        pre_arr = tag[1..-1].split(',').map { |x| x.to_i }
+        tag = ''
+      rescue
+        pre_arr = nil
+      end
+    end
+    begin
+      if tag == 'n'
+        $game_variables[183] = []
+      elsif tag[0, 1] == 's'
+        $game_variables[183] = [tag[1..-1].to_i]
+      elsif tag[0, 1] == 'k'
+        # k<slot>_<sid> 或 k<slot>_0（清空该槽）
+        body = tag[1..-1].to_s
+        us = body.index('_')
+        slot = us ? body[0, us].to_i : 0
+        sid = us ? body[(us + 1)..-1].to_i : 0
+        combo2 = saved_combo.clone
+        combo2 = [] if combo2.nil?
+        while combo2.size < 10
+          combo2.push(0)
+        end
+        if slot >= 0 && slot < combo2.size
+          combo2[slot] = sid
+          if sid > 0
+            i2 = 0
+            while i2 < combo2.size
+              combo2[i2] = 0 if combo2[i2] == sid && i2 != slot
+              i2 += 1
+            end
+          end
+        end
+        $game_variables[183] = combo2
+      elsif tag[0, 1] == 'c'
+        # c<slot0>,<slot1>,...  -1 表示保留当前值
+        raw = tag[1..-1].to_s.split(',')
+        base3 = saved_combo.clone
+        base3 = [] if base3.nil?
+        while base3.size < 10
+          base3.push(0)
+        end
+        combo2 = []
+        i3 = 0
+        while i3 < 10
+          v3 = i3 < raw.size ? raw[i3].to_i : -1
+          combo2.push(v3 >= 0 ? v3 : (base3[i3] || 0))
+          i3 += 1
+        end
+        seen = {}
+        i4 = 0
+        while i4 < combo2.size
+          s4 = combo2[i4]
+          if s4 > 0
+            if seen[s4]
+              combo2[i4] = 0
+            else
+              seen[s4] = true
+            end
+          end
+          i4 += 1
+        end
+        $game_variables[183] = combo2
+      else
+        $game_variables[183] = saved_combo.clone
+      end
+    rescue
+    end
+    mid2 = parts.size > 5 ? parts[5].to_i : 0
+    if mid2 > 0
+      begin
+        if $game_map == nil || $game_map.map_id != mid2
+          _syn2 = nil
+          begin
+            _syn2 = [$game_variables[163], $game_variables[292]]
+          rescue
+          end
+          $game_map.setup(mid2)
+          begin
+            if _syn2
+              $game_variables[163] = _syn2[0]
+              $game_variables[292] = _syn2[1]
+            end
+          rescue
+          end
+        end
+      rescue
+      end
+    end
+    first_flag = true
+    parts[1].split(';').first(200).each do |one|
+      next if one.strip == ''
+      next if one.size > 200
+      arr = one.split(',').map { |x| x.to_i }
+      arr = arr.map { |v| (v < 0 || v > 3000) ? 0 : v }
+      arr = arr[0, slots]
+      while arr.size < slots
+        arr.push(0)
+      end
+      total += 1
+      key = sig + '|' + eid.to_s + '|' + evid.to_s + '|' + arr.join(',') + '|' + tag + '|P' + (pas == nil ? '-' : pas.to_s) + '|G' + (chrgs == nil ? '-' : chrgs.flatten.join('-')) + '|H' + (($dsh_hunt[eid] || '').to_s[0, 60]) + '|R' + ($game_variables[192] || 0).to_s
+      if tag == 'e'
+        begin
+          $game_actors[1] = Marshal.load(base_actor)
+          a2 = $game_actors[1]
+          saved2 = equip_apply(a2, arr)
+          buf2 = []
+          ['atk', 'pdef', 'mdef', 'agi', 'hit', 'eva', 'maxhp', 'maxsp',
+           'str', 'dex', 'int'].each do |stn|
+            begin
+              buf2.push(stn + '=' + a2.send(stn).to_s)
+            rescue
+            end
+          end
+          equip_restore(a2, saved2)
+          out.push(eid.to_s + '|' + evid.to_s + '|' + arr.join(',') + '|' + buf2.join(',') + '|' + tag)
+        rescue => e
+          out.push(eid.to_s + '|' + evid.to_s + '|' + arr.join(',') + '|ERR ' + e.message.to_s + '|' + tag)
+        end
+        next
+      end
+      if tag == 'd'
+        begin
+          _a = $game_actors[1]
+          _saved = equip_apply(_a, arr)
+          begin
+            if $dsh_syn
+              $game_variables[163] = $dsh_syn[0]
+              $game_variables[292] = $dsh_syn[1]
+            end
+          rescue
+          end
+          $dsh_dbg_mode = true
+          pr2 = Enemy_property.new(eid, evid)
+          $dsh_dbg_mode = false
+          fields = ['@efight', '@efightvalue', '@atk', '@eatk', '@ecanattack',
+                    '@ebkb', '@ehp', '@edamage', '@estatus', '@mequip',
+                    '@mlevel', '@turncount', '@ecombo', '@nowin',
+                    '@mcombo', '@oldmcombo', '@mtd', '@mtd2', '@esd', '@pcs',
+                    '@getd', '@estatus87', '@ecrit', '@ecritvalue', '@enodamage',
+                    '@edecmagic', '@ea', '@ed', '@emakedamage', '@ehudun',
+                    '@oldecombo', '@mcrit', '@mcthi', '@ma', '@pdef', '@mdef',
+                    '@mhp', '@mhpini', '@emaxhp', '@eskill', '@ecrit', '@mcthi',
+                    '@ehpini', '@ehpmax', '@eturn', '@eattackcount',
+                    '@md', '@mshield', '@mphysicaldef', '@mdecdamage',
+                    '@mmiss', '@mcrit', '@ecrit', '@enodamage', '@ecombo']
+          buf = []
+          fields.each do |fv|
+            begin
+              buf.push(fv + '=' + pr2.instance_variable_get(fv).inspect.to_s[0, 200])
+            rescue
+            end
+          end
+          equip_restore(_a, _saved)
+          begin
+            buf.push('v130=' + $game_variables[130].inspect.to_s)
+            buf.push('v130b=' + $game_variables[130].to_s)
+            buf.push('v163=' + $game_variables[163].to_s)
+            begin
+              buf.push('sklog=' + (pr2.instance_variable_get('@dsh_skill_log') || []).inspect.to_s)
+            rescue
+            end
+            begin
+              buf.push('dlog=' + (pr2.instance_variable_get('@dsh_dmg_log') || []).inspect.to_s)
+            rescue
+            end
+            buf.push('v192=' + $game_variables[192].to_s)
+            buf.push('v232=' + $game_variables[232].inspect.to_s)
+            begin
+              buf.push('mstates=' + $game_actors[1].states.inspect.to_s)
+              buf.push('matk=' + $game_actors[1].atk.to_s)
+              buf.push('mdefv=' + $game_actors[1].pdef.to_s)
+              buf.push('mmiss=' + $game_actors[1].miss.to_s)
+            rescue
+            end
+            buf.push('v292=' + $game_variables[292].to_s)
+          rescue
+          end
+          out.push(eid.to_s + '|' + evid.to_s + '|' + buf.join(' ;; ') + '|0')
+        rescue => e
+          out.push(eid.to_s + '|' + evid.to_s + '|ERR ' + e.message.to_s + '|0')
+        end
+        next
+      end
+      if first_flag
+        begin
+          $game_actors[1] = Marshal.load(base_actor)
+          a = $game_actors[1]
+        rescue
+        end
+        equip_apply(a, pre_arr) if pre_arr != nil
+        saved0 = equip_apply(a, arr)
+        _pold0 = passive_apply(pas)
+        _cold0 = charge_apply(chrgs)
+        _vold0 = vr_apply(vrovr)
+        nw = -1
+        sp0 = -1
+        d0x = -1
+        begin
+          begin
+            if $dsh_syn
+              $game_variables[163] = $dsh_syn[0]
+              $game_variables[292] = $dsh_syn[1]
+            end
+            calc_log('SYN eval=' + $dsh_syn.inspect.to_s + ' now=' + $game_variables[163].to_s)
+          rescue
+          end
+          load_hunt
+          pr0 = mk_prop(eid, evid)
+          d0x = pr0.got_damage
+          nw = pr0.got_nowin
+          sp0 = pr0.got_spcost
+        rescue
+        end
+        equip_restore(a, saved0)
+        passive_restore(_pold0)
+        charge_restore(_cold0)
+        vr_restore(_vold0)
+        exact_lines.push(eid.to_s + '|' + nw.to_s + '|' + sp0.to_s + '|' + d0x.to_s)
+        first_flag = false
+        d = d0x
+        hit += 1 if false
+      elsif cache.key?(key)
+        v = cache[key]
+        if v.is_a?(Array)
+          d = v[0]
+          sp2 = v[1]
+        else
+          d = v
+        end
+        hit += 1
+      else
+        begin
+          $game_actors[1] = Marshal.load(base_actor)
+          a = $game_actors[1]
+        rescue
+        end
+        equip_apply(a, pre_arr) if pre_arr != nil
+        saved = equip_apply(a, arr)
+        _pold = passive_apply(pas)
+        _cold = charge_apply(chrgs)
+        _vold = vr_apply(vrovr)
+        d = -1
+        begin
+          calc_log('EVAL ' + eid.to_s + '|' + arr.join(',') + '|' + evid.to_s)
+          begin
+            if $dsh_syn
+              $game_variables[163] = $dsh_syn[0]
+              $game_variables[292] = $dsh_syn[1]
+            end
+          rescue
+          end
+          load_hunt
+          prx = mk_prop(eid, evid)
+          d = prx.got_damage
+          sp2 = prx.got_spcost
+        rescue => e
+          calc_log('ERR ' + e.message.to_s)
+        end
+        equip_restore(a, saved)
+        passive_restore(_pold)
+        charge_restore(_cold)
+        vr_restore(_vold)
+        cache[key] = [d, (defined?(sp2) ? sp2 : nil)]
+      end
+      $dsh_force_miss = nil
+      $dsh_skip_skill = false
+      out.push(eid.to_s + '|' + evid.to_s + '|' + arr.join(',') + '|' + d.to_s + '|' + (defined?(sp2) && sp2 != nil ? sp2.to_s : '') + '|' + tag)
+    end
+  end
+  begin
+    $game_variables[183] = saved_combo.clone
+  rescue
+  end
+  File.open(RESP, 'wb') { |f| f.write(out.join(10.chr) + 10.chr + 'DONE|' + out.size.to_s) }
+  begin
+    File.open(EXACT, 'wb') { |f| f.write(exact_lines.join(10.chr)) }
+  rescue
+  end
+  save_cache(cache)
+  calc_log('OK n=' + total.to_s + ' hit=' + hit.to_s)
+  begin
+    if File.exist?(LOG) && File.size(LOG) > 5 * 1024 * 1024
+      txt = File.open(LOG, 'rb') { |f| f.read }
+      keep = txt[-500 * 1024, 500 * 1024] || txt
+      File.open(LOG, 'wb') { |f| f.write(keep) }
+    end
+  rescue
+  end
+  begin
+    if File.exist?(CACHE) && File.size(CACHE) > 8 * 1024 * 1024
+      lines2 = File.open(CACHE, 'rb') { |f| f.read }.split(10.chr)
+      keep2 = lines2[-40000, 40000] || lines2
+      File.open(CACHE, 'wb') { |f| f.write(keep2.join(10.chr)) }
+    end
+  rescue
+  end
+end
+
+def equip_apply(a, arr)
+  saved_eq = nil
+  begin
+    saved_eq = a.equip_id.clone
+  rescue
+  end
+  saved_w = nil
+  begin
+    saved_w = $game_party.instance_variable_get('@weapons').clone
+  rescue
+  end
+  i = 0
+  while i < arr.size
+    v = arr[i] == nil ? 0 : arr[i]
+    begin
+      if v != 0 && $game_party.weapon_number(v) <= 0
+        $game_party.gain_weapon(v, 1)
+      end
+      a.equip(i, v)
+    rescue
+    end
+    i += 1
+  end
+  [saved_eq, saved_w]
+end
+
+def equip_restore(a, saved)
+  saved_eq = saved[0]
+  saved_w = saved[1]
+  begin
+    if saved_eq != nil
+      i = 0
+      while i < saved_eq.size
+        begin
+          a.equip(i, saved_eq[i] == nil ? 0 : saved_eq[i])
+        rescue
+        end
+        i += 1
+      end
+    end
+  rescue
+  end
+  begin
+    if saved_w != nil
+      $game_party.instance_variable_set('@weapons', saved_w)
+    end
+  rescue
+  end
+end
+
+begin
+  $new_map = [] if $new_map.nil?
+  $movedevents = {} if $movedevents.nil?
+  load_world
+  cache = load_cache
+  last_world = (File.exist?(WORLD) ? File.mtime(WORLD).to_f : 0)
+  last_req = ''
+  begin
+    Graphics.frame_rate = 20
+  rescue
+  end
+  beat('server')
+  calc_log('SERVER start')
+  loop do
+    begin
+      Graphics.update
+    rescue
+    end
+    begin
+      if File.exist?(WORLD) && File.mtime(WORLD).to_f != last_world
+        last_world = File.mtime(WORLD).to_f
+        load_world
+        cache = load_cache
+        calc_log('WORLD reload')
+      end
+    rescue
+    end
+    begin
+      if File.exist?(REQ)
+        head = ''
+        begin
+          first = File.open(REQ, 'rb') { |f| f.read(64) }
+          head = first.to_s.split(10.chr)[0].to_s
+        rescue
+        end
+        if head != last_req
+          last_req = head
+          beat('busy')
+          begin
+            GC.disable rescue nil
+            process_request(cache)
+          rescue => e
+            calc_log('REQERR ' + e.message.to_s)
+          ensure
+            GC.enable rescue nil
+            beat('idle')
+          end
+        end
+      end
+    rescue => e
+      calc_log('REQERR ' + e.message.to_s)
+    end
+    beat('idle')
+    sleep(0.05)
+  end
+rescue => e
+  calc_log('FATAL ' + e.message.to_s + ' @ ' + e.backtrace.to_s)
+end

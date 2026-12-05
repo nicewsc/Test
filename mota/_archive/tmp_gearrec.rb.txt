@@ -1,0 +1,96 @@
+  def self.gear_recommend
+    a = $game_actors[1]
+    a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+    while a.equip_id.size < 6
+      a.equip_id.push(0)
+    end
+    slots = $game_variables[159]
+    sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s
+    @gr_tick = (@gr_tick || 0) + 1
+    return if (@gr_tick % 10) != 0
+    if @gr_sig == sig && @gr_done
+      return
+    end
+    @gr_sig = sig
+    @gr_done = true
+    px = $game_player.x
+    py = $game_player.y
+    target = nil
+    best_dis = 999
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      dis = (e.x - px).abs + (e.y - py).abs
+      if dis < best_dis
+        best_dis = dis
+        target = e
+      end
+    end
+    return if target.nil?
+    eid = target.name.to_s[6, 3].to_i
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    base = -1
+    begin
+      base = Enemy_property.new(eid, target.id).got_damage
+    rescue
+      base = -1
+    end
+    return if base < 0
+    best_ids = a.equip_id[0, slots]
+    best_d = base
+    s = 0
+    while s < slots
+      old = a.equip_id[s]
+      cands = [0]
+      owned.each { |g| cands.push(g) }
+      ci = 0
+      while ci < cands.size
+        g = cands[ci]
+        ci += 1
+        next if g != 0 && (old != nil && g == old)
+        ok = true
+        begin
+          if old != g
+            $game_party.gain_weapon(g, 1) if g != 0 && $game_party.weapon_number(g) <= 0
+            a.equip(s, g)
+          end
+        rescue
+          ok = false
+        end
+        d = -1
+        if ok
+          begin
+            d = Enemy_property.new(eid, target.id).got_damage
+          rescue
+            d = -1
+          end
+        end
+        begin
+          if old != g
+            a.equip(s, old == nil ? 0 : old)
+            $game_party.lose_weapon(g, 1) if g != 0 && $game_party.weapon_number(g) > 1 && false
+          end
+        rescue
+        end
+        if d >= 0 && d < best_d
+          best_d = d
+          best_ids = a.equip_id[0, slots]
+          best_ids[s] = g
+        end
+      end
+      s += 1
+    end
+    begin
+      f = File.open('dsh_gear.txt', 'wb')
+      f.write(eid.to_s + '|' + base.to_s + '|' + best_ids.join(',') + '|' + best_d.to_s)
+      f.close
+    rescue
+    end
+  end

@@ -1,0 +1,16 @@
+  def self.dump_world
+    sig = $game_map.map_id.to_s + '|' + $game_actors[1].equip_id.join(',') + '|' + $game_actors[1].str.to_s + '|' + $game_actors[1].dex.to_s + '|' + $game_switches.size.to_s
+    return if @dump_sig == sig
+    @dump_sig = sig
+    data = {}
+    data[:actors] = $game_actors
+    data[:party] = $game_party
+    data[:vars] = $game_variables
+    data[:switches] = $game_switches
+    begin
+      f = File.open('dsh_world.bin', 'wb')
+      f.write(Marshal.dump(data))
+      f.close
+    rescue
+    end
+  end

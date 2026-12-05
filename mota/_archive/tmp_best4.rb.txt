@@ -1,0 +1,88 @@
+  def self.best_gear
+    a = $game_actors[1]
+    a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+    while a.equip_id.size < 6
+      a.equip_id.push(0)
+    end
+    slots = $game_variables[159]
+    sig = $game_map.map_id.to_s + '|' + a.equip_id.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.shield.to_s + '|' + a.atkspeed.to_s
+    if @bg_sig != sig
+      @bg_sig = sig
+      @bg_cache = {}
+      @bg_rot = 0
+    end
+    @bg_cache = {} if @bg_cache.nil?
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    px = $game_player.x
+    py = $game_player.y
+    cands = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      cands.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    cands = cands.sort_by { |x| x[0] }
+    return '[]' if cands.size == 0
+    budget = 2
+    k = 0
+    while k < budget && k < cands.size
+      ev = cands[(@bg_rot + k) % cands.size][1]
+      eid = ev.name.to_s[6, 3].to_i
+      if @bg_cache[eid].nil?
+        cur = a.equip_id.clone
+        base = equip_eval(a, eid, ev, cur, slots)
+        best = cur.clone
+        bestd = base
+        if base >= 0
+          cand_list = [0]
+          owned.each { |g| cand_list.push(g) }
+          rounds = 0
+          while rounds < 2
+            improved = false
+            s = 0
+            while s < slots
+              ci = 0
+              while ci < cand_list.size
+                gid = cand_list[ci]
+                ci += 1
+                next if gid != 0 && best.include?(gid)
+                trial = best.clone
+                trial[s] = gid
+                d = equip_eval(a, eid, ev, trial, slots)
+                if d >= 0 && (bestd < 0 || d < bestd)
+                  best = trial
+                  bestd = d
+                  improved = true
+                end
+              end
+              s += 1
+            end
+            rounds += 1
+            break unless improved
+          end
+        end
+        ids = []
+        i = 0
+        while i < slots
+          ids.push(best[i].nil? ? 0 : best[i])
+          i += 1
+        end
+        @bg_cache[eid] = '{"eid":' + eid.to_s + ',"base":' + base.to_s + ',"best":[' + ids.join(',') + '],"dmg":' + bestd.to_s + ',"sp":-1}'
+      end
+      k += 1
+    end
+    @bg_rot = (@bg_rot + budget) % cands.size
+    out = []
+    for pair in cands
+      eid = pair[1].name.to_s[6, 3].to_i
+      out.push(@bg_cache[eid]) if @bg_cache[eid] != nil
+    end
+    '[' + out.join(',') + ']'
+  end

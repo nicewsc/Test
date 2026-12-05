@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pet Watch-Along",
+    "description": "Periodically captures the screen, asks a vision model for one short line, and feeds it to dsh-pet's bubble."
+  }
+}

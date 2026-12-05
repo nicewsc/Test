@@ -1,0 +1,81 @@
+  def self.read_stats(a)
+    atk = 0
+    defv = 0
+    ar = 0
+    reg = 0
+    begin
+      atk = a.atk
+    rescue
+      begin
+        atk = a.str
+      rescue
+        atk = 0
+      end
+    end
+    begin
+      defv = a.def
+    rescue
+      begin
+        defv = a.dex
+      rescue
+        defv = 0
+      end
+    end
+    begin
+      ar = a.armor
+    rescue
+      ar = 0
+    end
+    begin
+      reg = a.hprecover
+    rescue
+      reg = 0
+    end
+    [atk.to_i, defv.to_i, ar.to_i, reg.to_i]
+  end
+  def self.item_stats
+    a = $game_actors[1]
+    a.equip_id = [0, 0, 0, 0, 0, 0] if a.equip_id.nil?
+    while a.equip_id.size < 6
+      a.equip_id.push(0)
+    end
+    slots = $game_variables[159]
+    owned = []
+    begin
+      w = $game_party.instance_variable_get('@weapons')
+      w.each_key { |k| owned.push(k) if w[k].to_i > 0 } if w.is_a?(Hash)
+    rescue
+    end
+    owned = owned.uniq
+    sig = $game_map.map_id.to_s + '|' + owned.join(',') + '|' + slots.to_s
+    return if @item_sig == sig
+    @item_sig = sig
+    orig = a.equip_id.clone
+    i = 0
+    while i < slots
+      try_equip(a, i, 0)
+      i += 1
+    end
+    base = read_stats(a)
+    lines = ['0|' + base.join(',')]
+    owned.each do |g|
+      next if g == 0
+      begin
+        try_equip(a, 0, g)
+        s = read_stats(a)
+        lines.push(g.to_s + '|' + s.join(','))
+      rescue
+      end
+    end
+    i = 0
+    while i < 6
+      try_equip(a, i, orig[i])
+      i += 1
+    end
+    begin
+      f = File.open('dsh_items.txt', 'wb')
+      f.write(lines.join(10.chr))
+      f.close
+    rescue
+    end
+  end

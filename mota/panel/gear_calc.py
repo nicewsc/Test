@@ -1,0 +1,2000 @@
+"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import live  # noqa: E402
+
+GAME = live.GAME
+IO = os.environ.get('DSH_IO_DIR') or r'C:\Users\wsc\Desktop\MagicTower\helper\io'
+CALC = os.environ.get('DSH_CALC_EXE') or r'C:\Users\wsc\Desktop\MagicTower\helper\calc\Game.exe'
+REQ = os.path.join(IO, 'calc_req.txt')
+RESP = os.path.join(IO, 'calc_resp.txt')
+LOG = os.path.join(IO, 'calc_log.txt')
+OUT = os.path.join(IO, 'dsh_gear.txt')
+
+# 超长战斗阈值（待测算，先保守）：超过这个回合数且不是回复流收益，就跳过
+MAX_ROUNDS = 400
+
+
+LOCK = os.path.join(IO, 'calc.lock')
+
+
+
+def _pid_alive(pid):
+    try:
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
+        ctypes.windll.kernel32.CloseHandle(h)
+        return True
+    except Exception:
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except Exception:
+            return False
+
+
+def acquire_lock(timeout=300.0, wait=20.0):
+    t0 = time.time()
+    while True:
+        try:
+            fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                owner = open(LOCK, 'r', encoding='ascii', errors='replace').read().strip()
+                if owner and not _pid_alive(owner):
+                    os.remove(LOCK)
+                    continue
+            except OSError:
+                pass
+            try:
+                if time.time() - os.path.getmtime(LOCK) > timeout:
+                    os.remove(LOCK)
+                    continue
+            except OSError:
+                pass
+            if time.time() - t0 > wait:
+                return False
+            time.sleep(0.5)
+        except OSError:
+            return False
+
+
+def release_lock():
+    try:
+        owner = open(LOCK, 'r', encoding='ascii', errors='replace').read().strip()
+    except OSError:
+        return
+    if owner != str(os.getpid()):
+        return
+    try:
+        os.remove(LOCK)
+    except OSError:
+        pass
+
+
+
+
+
+
+
+BLACK = os.path.join(IO, 'dsh_blacklist.txt')
+
+
+def load_blacklist():
+    out = set()
+    try:
+        with open(BLACK, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    out.add(line)
+    except OSError:
+        pass
+    return out
+
+
+def add_blacklist_from_log():
+    """把最后一条 EVAL（导致卡死的组合）记入黑名单。"""
+    try:
+        text = open(LOG, encoding='utf-8', errors='replace').read()
+    except OSError:
+        return
+    evals = re.findall(r'EVAL ([0-9]+\|[0-9,]+\|[0-9]+)', text)
+    if not evals:
+        return
+    parts = evals[-1].split('|')
+    if len(parts) != 3:
+        return
+    key = parts[0] + '|' + parts[2] + '|' + parts[1]
+    try:
+        open(BLACK, 'a', encoding='utf-8').write(key + chr(10))
+    except OSError:
+        pass
+
+
+def monster_events(st):
+    """返回 [(eid, evid), ...]，按 eid 分组；每个事件单独算（光环/协同与位置有关）。"""
+    px = int(st.get("x") or 0)
+    py = int(st.get("y") or 0)
+    best = {}
+    for m in (st.get("allmobs") or []):
+        nm = str(m.get("n", ""))
+        if not nm.startswith("怪物"):
+            continue
+        eid = live.monster_id(nm)
+        if eid is None:
+            continue
+        try:
+            evid = int(m.get("ev") or 0)
+        except (TypeError, ValueError):
+            evid = 0
+        try:
+            d = abs(int(m.get("x") or 0) - px) + abs(int(m.get("y") or 0) - py)
+        except (TypeError, ValueError):
+            d = 9999
+        old_row = best.get(eid)
+        if old_row is None or d < old_row[1]:
+            best[eid] = (evid, d)
+    return [(eid, evid) for eid, (evid, _d) in best.items()]
+
+
+LOCKFIRST = os.path.join(IO, 'lock_first.flag')
+
+
+def first_locked():
+    return os.path.exists(LOCKFIRST)
+
+
+_SCHOOL_CACHE = {'mtime': None, 'data': {}}
+
+
+def load_schools():
+    path = os.path.join(HERE, 'out', 'equip_schools.json')
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return {}
+    if _SCHOOL_CACHE['mtime'] == mt:
+        return _SCHOOL_CACHE['data']
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    _SCHOOL_CACHE['mtime'] = mt
+    _SCHOOL_CACHE['data'] = data
+    return data
+
+
+def detect_school(st):
+    """按是否拥有流派核心件判断走到哪一流。"""
+    data = load_schools()
+    if not data:
+        return None
+    owned = set(int(g) for g in (st.get('weapons') or []) + (st.get('armors') or [])
+                + [g for g in (st.get('equips') or []) if g])
+    for key in ('physical', 'magic'):
+        anchors = set(int(x) for x in ((data.get(key) or {}).get('anchors') or []))
+        if owned & anchors:
+            return key
+    return None
+
+
+def school_allowed_ids(school):
+    """返回该流派允许的装备 id 集合；中立件两派通用。"""
+    data = load_schools()
+    if not data:
+        return None
+    all_ids = set()
+    for key in ('magic', 'physical'):
+        all_ids |= set(int(x) for x in ((data.get(key) or {}).get('ids') or []))
+    neutral = set(int(x) for x in (data.get('neutral_ids') or []))
+    if school is None:
+        return neutral if neutral else set()
+    ids = set(int(x) for x in ((data.get(school) or {}).get('ids') or []))
+    return ids | neutral
+
+
+_DYN_CAL = {}
+
+_CONFLICT_CACHE = {'mtime': None, 'pairs': []}
+
+
+def load_conflicts():
+    """读互斥装备对（例如 恐鳌之戒 vs 奥术指环）。"""
+    path = os.path.join(HERE, 'out', 'equip_conflicts.json')
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        _CONFLICT_CACHE['pairs'] = []
+        return []
+    if _CONFLICT_CACHE['mtime'] == mt:
+        return _CONFLICT_CACHE['pairs']
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        pairs = [tuple(int(v) for v in pr) for pr in (data.get('pairs') or []) if len(pr) == 2]
+    except Exception:
+        pairs = []
+    _CONFLICT_CACHE['mtime'] = mt
+    _CONFLICT_CACHE['pairs'] = pairs
+    return pairs
+
+
+def conflict_ok(arr):
+    """一套装备里不能同时出现互斥对。"""
+    pairs = load_conflicts()
+    if not pairs:
+        return True
+    s2 = set(int(x) for x in arr if x)
+    for a, b in pairs:
+        if a in s2 and b in s2:
+            return False
+    return True
+
+
+def cached_seed_combos(st, slots, limit=10):
+    """从缓存取当前地图、当前怪的历史最优配装，作为搜索种子。"""
+    try:
+        _map = int(st.get('map') or 0)
+        eids = set(int(k) for k in dict(monster_events(st)).keys())
+    except Exception:
+        return []
+    if not eids:
+        return []
+    best = {}
+    try:
+        with open(os.path.join(IO, 'calc_cache.txt'), encoding='utf-8', errors='replace') as f:
+            for ln in f:
+                p = ln.rstrip('\n').split('|')
+                if len(p) < 12 or p[0] != 'V4':
+                    continue
+                try:
+                    if int(p[1]) != _map:
+                        continue
+                    eid = int(p[5])
+                    if eid not in eids:
+                        continue
+                    if p[8] != '' or p[9] not in ('P-', 'P'):
+                        continue
+                    arr = [int(x) for x in p[7].split(',') if x != '']
+                    dmg = int(float(p[-1]))
+                except ValueError:
+                    continue
+                if dmg <= 0 or dmg >= 100000000:
+                    continue
+                arr = (arr + [0] * slots)[:slots]
+                if eid not in best or dmg < best[eid][0]:
+                    best[eid] = (dmg, tuple(arr))
+    except OSError:
+        return []
+    return [list(k) for _d, k in best.values()][:limit]
+
+
+def build_combos(st):
+    slots = int(st.get("slots") or 2)
+    cur = [int(x) if x else 0 for x in (st.get("equips") or [])][:slots]
+    while len(cur) < slots:
+        cur.append(0)
+    owned = list(st.get("weapons") or []) + list(st.get("armors") or []) + [g for g in cur if g]
+    items = [0] + sorted(set(int(g) for g in owned))
+    # 章节装备池：按当前地图限定候选（装备池来自历史存档统计）
+    try:
+        _pools = json.load(open(os.path.join(HERE, 'out', 'chapter_pools.json'), encoding='utf-8'))
+        _mid = int(st.get('map') or 0)
+        for _k in sorted(_pools, key=lambda x: int(x)):
+            _p = _pools[_k]
+            if int(_p.get('min_map') or 0) <= _mid <= int(_p.get('max_map') or 10 ** 9):
+                _allow = set(int(x) for x in (_p.get('ids') or []))
+                _keep = [g for g in items if g == 0 or g in _allow or g in cur]
+                if len(_keep) > 1:
+                    items = [0] + sorted(set(_keep) - {0})
+                _cap = int(_p.get('slots') or 0)
+                if _cap > 0:
+                    slots = min(slots, _cap)
+                    cur = cur[:slots]
+                    while len(cur) < slots:
+                        cur.append(0)
+                break
+    except Exception:
+        pass
+    # 第三章起：按流派限定候选（中立件通用）
+    try:
+        _mid0 = int(st.get('map') or 0)
+        if _mid0 > 124:
+            _school = detect_school(st)
+            _data = load_schools()
+            _magic = set(int(x) for x in ((_data.get('magic') or {}).get('ids') or []))
+            _phys = set(int(x) for x in ((_data.get('physical') or {}).get('ids') or []))
+            if _school is None:
+                _banned = _magic | _phys
+            elif _school == 'magic':
+                _banned = _phys
+            else:
+                _banned = _magic
+            _keep2 = [g for g in items if g == 0 or (g not in _banned) or g in cur]
+            if len(_keep2) > 1:
+                items = [0] + sorted(set(_keep2) - {0})
+    except Exception:
+        pass
+    # 5 格以上：组合数超阈值时，把池子收敛到「在穿 + 4 件备选」，保证可全枚举
+    try:
+        if slots >= 5:
+            import math as _m
+            _nz = len([g for g in items if g])
+            _tot = sum(_m.comb(_nz, k) for k in range(slots + 1))
+            if _tot > 1500:
+                import surrogate as _sg
+                _w = _sg.item_weights()
+                _worn = [g for g in cur if g]
+                _unk = [g for g in items if g and g not in _w]
+                _rest = sorted([g for g in items if g and g not in _worn and g not in _unk],
+                               key=lambda i: _w.get(i, 0.0))
+                _budget = max(0, (slots + 4) - len(_worn) - len(_unk))
+                _keep = _worn + _unk + _rest[:_budget]
+                items = [0] + sorted(set(_keep))
+    except Exception:
+        if os.environ.get('DSH_DEBUG'):
+            import traceback
+            traceback.print_exc()
+    combos = []
+    if slots == 2:
+        if first_locked():
+            a0 = cur[0] if cur else 0
+            for b in items:
+                if b == a0 and b != 0:
+                    continue
+                combos.append([a0, b])
+        else:
+            import itertools as _it
+            for c in _it.combinations_with_replacement(items, 2):
+                nz = [x for x in c if x]
+                if len(nz) != len(set(nz)):
+                    continue
+                combos.append(list(c))
+    else:
+        import math
+        _nz2 = len([g for g in items if g])
+        total = sum(math.comb(_nz2, k) for k in range(slots + 1))
+        if total <= 1500:
+            # 组合数可控：直接全枚举（允许重复装备）
+            import itertools
+            for c in itertools.combinations_with_replacement(items, slots):
+                nz = [x for x in c if x]
+                if len(nz) != len(set(nz)):
+                    continue
+                combos.append(list(c))
+        else:
+            # 组合爆炸：当前 + 全部单格替换 + 双格随机采样
+            combos.append(cur[:])
+            for slot in range(slots):
+                for g in items:
+                    if g == cur[slot]:
+                        continue
+                    c = cur[:]
+                    c[slot] = g
+                    nz = [x for x in c if x]
+                    if len(nz) != len(set(nz)):
+                        continue
+                    if c not in combos:
+                        combos.append(c)
+            import itertools
+            import surrogate
+            _w = surrogate.item_weights()
+            _pool = sorted([i for i in items if i], key=lambda i: _w.get(i, 0.0))
+            _k = min(len(_pool), max(slots + 6, 12))
+            _pool = _pool[:_k]
+            _cands = []
+            for c in itertools.combinations(_pool, slots):
+                _cands.append((sum(_w.get(i, 0.0) for i in c), list(c)))
+            _cands.sort(key=lambda t: t[0])
+            for _sc, c in _cands[:200]:
+                if c not in combos:
+                    combos.append(c)
+            # 新装备保护：权重未知（从没模拟过）的装备，逐槽位强制试一遍
+            _unk = [i for i in items if i and i not in _w]
+            for _g in _unk:
+                for _slot in range(slots):
+                    _c = cur[:]
+                    _c[_slot] = _g
+                    _nz = [x for x in _c if x]
+                    if len(_nz) != len(set(_nz)):
+                        continue
+                    if _c not in combos:
+                        combos.append(_c)
+            _seeds = cached_seed_combos(st, slots)
+            for _sd in _seeds:
+                if _sd not in combos:
+                    combos.append(_sd)
+                for _slot in range(slots):
+                    for _g in items:
+                        if _g == _sd[_slot]:
+                            continue
+                        _c = _sd[:]
+                        _c[_slot] = _g
+                        _nz = [x for x in _c if x]
+                        if len(_nz) != len(set(_nz)):
+                            continue
+                        if _c not in combos:
+                            combos.append(_c)
+            combos = combos[:200]
+    # 首格锁定开关：用户开着时，只保留首格不变的组合
+    try:
+        if first_locked() and slots >= 2:
+            _fl = [c for c in combos if c and c[0] == cur[0]]
+            if _fl:
+                combos = _fl
+    except Exception:
+        pass
+    combos = [c for c in combos if conflict_ok(c)]
+    # 格子已开满且装备够用时，不允许「空着格子」的推荐
+    try:
+        _nz_items = len([g for g in items if g])
+        if slots >= 3 and _nz_items >= slots:
+            _full = [c for c in combos if len([g for g in c if g]) >= slots]
+            if _full:
+                combos = _full
+    except Exception:
+        pass
+    if cur not in combos:
+        combos.append(cur[:])
+    # 当前配装固定放第一位：计算器据此输出 nowin / 耗蓝
+    combos = [cur[:]] + [c for c in combos if c != cur]
+    return slots, cur, combos
+
+
+
+
+def _enemy_stats(eid):
+    foe = (live.DB.get("Enemies") or [None] * 2000)
+    try:
+        row = foe[int(eid)]
+    except Exception:
+        row = None
+    if not row:
+        return (0, 0, 1)
+    return (int(row.get("atk") or 0), int(row.get("pdef") or 0), int(row.get("maxhp") or 1))
+
+
+def _combo_ok(st, eid, arr, cur, max_rounds=MAX_ROUNDS):
+    """过滤掉「双方都打不出伤害」和「超长战斗」的组合。"""
+    try:
+        base_atk = int(st.get("atk") or 0) - sum(live.gear_atk(g) for g in cur if g)
+        base_def = int(st.get("defv") or 0) - sum(live.gear_pdef(g) for g in cur if g)
+        atk = base_atk + sum(live.gear_atk(g) for g in arr if g)
+        dfn = base_def + sum(live.gear_pdef(g) for g in arr if g)
+    except Exception:
+        return True
+    eatk, epdef, ehp = _enemy_stats(eid)
+    per = atk - epdef
+    if per <= 0 and eatk - dfn <= 0:
+        return False          # 双方都打不动 → 死循环
+    if per <= 0:
+        return True           # 只是打不动，怪物能打你，有限回合
+    rounds = (ehp + per - 1) // per
+    if rounds > max_rounds:
+        return False
+    return True
+
+
+
+CTX = os.path.join(IO, 'last_full.json')
+
+
+
+TRAIN = os.path.join(HERE, 'out', 'train.jsonl')
+
+
+def _log_sample(st, eid, ids, tag, dmg):
+    """记录一条精确模拟样本，供公式层拟合使用。"""
+    try:
+        if dmg == -1 or dmg >= 9999999999999:
+            return
+        if os.path.exists(TRAIN) and os.path.getsize(TRAIN) > 8 * 1024 * 1024:
+            return
+        row = {
+            'eid': int(eid),
+            'ids': [int(x) for x in ids],
+            'tag': tag or '',
+            'dmg': int(dmg),
+            'lv': int(float(st.get('level') or 0)),
+            'atk': int(float(st.get('atk') or 0)),
+            'dfn': int(float(st.get('dfn') or 0)),
+            'mdef': int(float(st.get('mdef') or 0)),
+            'maxhp': int(float(st.get('maxhp') or 0)),
+            'sp': int(float(st.get('sp') or 0)),
+        }
+        with open(TRAIN, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(row, ensure_ascii=False) + '\n')
+    except (TypeError, ValueError, OSError):
+        pass
+
+
+def _ctx_sig(st, events):
+    keys = ('map', 'equips', 'skills', 'combo', 'slots', 'weapons', 'armors',
+            'atk', 'defv', 'armor', 'miss', 'atkspeed', 'hprecover', 'sprecover',
+            'vampire', 'skilldam', 'armorbreak', 'prshield', 'rshield', 'level')
+    parts = []
+    for k in keys:
+        parts.append('%s=%s' % (k, st.get(k)))
+    hp = int(st.get('hp') or 0)
+    maxhp = int(st.get('maxhp') or 1)
+    parts.append('hp=%d' % ((hp * 50) // max(1, maxhp)))
+    parts.append('ev=' + ','.join('%d:%d' % (e, v) for e, v in sorted(events)))
+    return '|'.join(parts)
+
+
+def _load_ctx():
+    try:
+        with open(CTX, encoding='utf-8') as f:
+            d = json.load(f)
+        return d.get('sig'), float(d.get('at') or 0)
+    except Exception:
+        return None, 0.0
+
+
+def _save_ctx(sig):
+    try:
+        _atomic_write(CTX, json.dumps({'sig': sig, 'at': time.time()}, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+def _read_rows():
+    rows = []
+    try:
+        with open(OUT, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                parts = line.strip().split('|')
+                if len(parts) < 4:
+                    continue
+                try:
+                    rows.append((int(parts[0]), int(parts[1]),
+                                 [int(x) for x in parts[2].split(',') if x != ''],
+                                 int(parts[3])))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return rows
+
+
+def refresh(quiet=False):
+    if not acquire_lock(wait=0.0):
+        if not quiet:
+            print('另一个计算正在进行，跳过')
+        return []
+    try:
+        try:
+            st = live.read_state()
+            events = monster_events(st) if st else []
+            if st and events:
+                _sig = _ctx_sig(st, events)
+                _old, _at = _load_ctx()
+                if _old == _sig and time.time() - _at < 600:
+                    try:
+                        _emit_current(st, events,
+                                      [int(x) for x in (st.get('equips') or [])],
+                                      int(st.get('slots') or 2))
+                    except Exception:
+                        pass
+                    _rows = _read_rows()
+                    if _rows:
+                        return _rows
+                _res = _refresh_locked(quiet)
+                if _res:
+                    _save_ctx(_sig)
+                return _res
+        except Exception:
+            pass
+        _rows = _read_rows()
+        if _rows:
+            return _rows
+        return _refresh_locked(quiet)
+    finally:
+        release_lock()
+
+
+
+SKILL_TYPES = {}
+try:
+    _st = json.load(open(os.path.join(HERE, "out", "skill_types.json"), encoding="utf-8"))
+    SKILL_TYPES = _st.get("player") or {}
+except Exception:
+    SKILL_TYPES = {}
+
+
+
+SKILL_SP = {}
+try:
+    _db = json.load(open(os.path.join(HERE, 'out', 'database.json'), encoding='utf-8'))
+    for _i, _row in enumerate(_db.get('Skills') or []):
+        if _row and _row.get('sp_cost') is not None:
+            try:
+                SKILL_SP[_i] = int(_row.get('sp_cost') or 0)
+            except (TypeError, ValueError):
+                pass
+except Exception:
+    SKILL_SP = {}
+
+
+
+COST_FILE = os.path.join(HERE, 'out', 'skill_costs.json')
+
+
+def _load_costs():
+    try:
+        with open(COST_FILE, encoding='utf-8') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _save_costs(d):
+    try:
+        _atomic_write(COST_FILE, json.dumps(d, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+def _read_exact_sp():
+    try:
+        with open(os.path.join(IO, 'dsh_mobexact.txt'), encoding='utf-8') as f:
+            for line in f:
+                p2 = line.strip().split('|')
+                if len(p2) >= 4:
+                    return int(p2[2])
+    except Exception:
+        pass
+    return None
+
+
+def _probe_skill_sp(st, events, cur, slots, sid, timeout=8.0):
+    """实测某技能放在槽1时的耗蓝增量。"""
+    if not events:
+        return None
+    eid, evid = events[0]
+    payload = ','.join(str(x) for x in cur)
+
+    import calc_server
+
+    def ask(tag):
+        for _attempt in range(3):
+            if os.path.exists(RESP):
+                os.remove(RESP)
+            line = '%d|%s|%d|%d' % (eid, payload, slots, evid)
+            if tag:
+                line += '|' + tag
+            with open(REQ, 'w', encoding='ascii') as f:
+                f.write('SEQ %d\n%s' % (time.time_ns(), line))
+            calc_server.ensure()
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                if os.path.exists(RESP):
+                    try:
+                        text = open(RESP, encoding='utf-8').read()
+                    except Exception:
+                        text = ''
+                    for row in text.splitlines():
+                        cols = row.rsplit('|', 2)
+                        if len(cols) >= 3:
+                            body, spv, tg = cols[0], cols[1], cols[2]
+                            if tg == (tag or ''):
+                                try:
+                                    return int(float(spv)) if spv else 0
+                                except ValueError:
+                                    return 0
+                    break
+                time.sleep(0.05)
+            time.sleep(0.3)
+        return None
+
+    base = ask('')
+    if base is None:
+        return None
+    sp = ask('k0_%d' % sid)
+    if sp is None:
+        return None
+    return max(0, sp - base)
+
+
+def ensure_skill_costs(st, events, cur, slots):
+    costs = _load_costs()
+    # 蓝量太低时技能会被游戏跳过，测不出真实耗蓝 → 不更新，沿用旧值
+    try:
+        _mp = float(st.get('sp') or 0)
+        _maxmp = float(st.get('maxsp') or 0)
+    except (TypeError, ValueError):
+        _mp, _maxmp = 0.0, 0.0
+    if _maxmp > 0 and _mp < _maxmp * 0.5:
+        for k in [k for k, v in costs.items() if k != '__ctx__' and not v]:
+            del costs[k]
+        return costs
+    try:
+        ctx = '%s|%s' % (int(float(st.get('level') or 0)), int(float(st.get('maxsp') or 0)))
+    except (TypeError, ValueError):
+        ctx = ''
+    if costs.get('__ctx__') != ctx:
+        for k in list(costs):
+            if k != '__ctx__':
+                del costs[k]
+        costs['__ctx__'] = ctx
+    changed = False
+    for sid in (st.get('skills') or []):
+        sid = int(sid)
+        if str(sid) not in costs or str(sid) == '__ctx__':
+            v = _probe_skill_sp(st, events, cur, slots, sid)
+            if v is not None:
+                costs[str(sid)] = v
+                changed = True
+    if changed:
+        _save_costs(costs)
+    return costs
+
+
+def active_skills(st, costs=None):
+    out = []
+    try:
+        maxsp = int(float(st.get('maxsp') or 0))
+    except (TypeError, ValueError):
+        maxsp = 0
+    for sid in (st.get("skills") or []):
+        try:
+            sid = int(sid)
+        except (TypeError, ValueError):
+            continue
+        if SKILL_TYPES.get(str(sid)) != "主动":
+            continue
+        if costs is not None:
+            c = costs.get(str(sid)) if isinstance(costs, dict) else None
+            try:
+                mp = int(float(st.get('sp') or 0))
+            except (TypeError, ValueError):
+                mp = 0
+            if c is not None and c > mp:
+                continue
+        out.append(sid)
+    return out
+
+
+def slot_advice(st, events, cur, slots, cur_dmg, limit=3, timeout=20.0):
+    """固定当前装备，对最近 N 只受伤怪逐个槽位试技能；失败返回 {}。"""
+    skills = active_skills(st)
+    if not skills:
+        return {}
+    px = int(st.get("x") or 0)
+    py = int(st.get("y") or 0)
+    dist = {}
+    for m in (st.get("allmobs") or []):
+        nm = str(m.get("n", ""))
+        if not nm.startswith("怪物"):
+            continue
+        eid = live.monster_id(nm)
+        if eid is None:
+            continue
+        try:
+            d = abs(int(m.get("x") or 0) - px) + abs(int(m.get("y") or 0) - py)
+        except (TypeError, ValueError):
+            d = 9999
+        if eid not in dist or d < dist[eid]:
+            dist[eid] = d
+
+    hurt = [e for e in events if cur_dmg.get(e[0], 0) > 0]
+    hurt.sort(key=lambda e: dist.get(e[0], 9999))
+    targets = hurt[:limit]
+    if not targets:
+        return {}
+
+    tags = []
+    for sid in skills:
+        for slot in range(10):
+            tags.append("k%d_%d" % (slot, sid))
+    lines = []
+    for eid, evid in targets:
+        payload = ','.join(str(x) for x in cur)
+        for tag in tags:
+            lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
+
+    import calc_server
+    seq = 'SEQ %d' % time.time_ns()
+    if os.path.exists(RESP):
+        os.remove(RESP)
+    with open(REQ, 'w', encoding='ascii') as f:
+        f.write(seq + '\n' + '\n'.join(lines))
+    calc_server.ensure()
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if os.path.exists(RESP):
+            break
+        try:
+            if calc_server.beat_age() > 600.0:
+                return {}
+        except Exception:
+            pass
+        time.sleep(0.05)
+    if not os.path.exists(RESP):
+        return {}
+    out = {}
+    try:
+        with open(RESP, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                parts = line.strip().split('|')
+                if len(parts) < 5:
+                    continue
+                try:
+                    eid = int(parts[0])
+                    dmg = int(parts[3])
+                except ValueError:
+                    continue
+                tag = parts[4]
+                if dmg == -1 or not tag:
+                    continue
+                if eid not in out or dmg < out[eid][1]:
+                    out[eid] = (tag, dmg)
+    except OSError:
+        return {}
+    return out
+
+
+
+def quick_check(st, events, cur, slots, timeout=15.0):
+    """当前装备 + 单件替换的快速评估，返回 {eid: (cur_dmg, best_dmg)}。"""
+    combos = [cur[:]]
+    items = [0] + sorted(set(list(st.get('weapons') or []) + list(st.get('armors') or [])))
+    for g in items:
+        for c in ([g, cur[1]], [cur[0], g]):
+            if c not in combos:
+                combos.append(c)
+    lines = []
+    for eid, evid in events:
+        payload = ';'.join(','.join(str(x) for x in c) for c in combos)
+        lines.append('%d|%s|%d|%d' % (eid, payload, slots, evid))
+
+    import calc_server
+    seq = 'SEQ %d' % time.time_ns()
+    if os.path.exists(RESP):
+        os.remove(RESP)
+    with open(REQ, 'w', encoding='ascii') as f:
+        f.write(seq + '\n' + '\n'.join(lines))
+    calc_server.ensure()
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if os.path.exists(RESP):
+            break
+        try:
+            if calc_server.beat_age() > 600.0:
+                return {}
+        except Exception:
+            pass
+        time.sleep(0.05)
+    if not os.path.exists(RESP):
+        return {}
+    out = {}
+    try:
+        with open(RESP, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                parts = line.strip().split('|')
+                if len(parts) < 4:
+                    continue
+                try:
+                    eid = int(parts[0])
+                    ids = [int(x) for x in parts[2].split(',') if x != '']
+                    dmg = int(parts[3])
+                except ValueError:
+                    continue
+                if dmg == -1:
+                    continue
+                rec = out.get(eid)
+                if rec is None:
+                    rec = [None, dmg]
+                    out[eid] = rec
+                if ids[:slots] == cur[:slots] and len(ids) == slots:
+                    rec[0] = dmg
+                if dmg < rec[1]:
+                    rec[1] = dmg
+    except OSError:
+        return {}
+    return dict((k, (v[0], v[1])) for k, v in out.items() if v[0] is not None)
+
+
+
+STATE = os.path.join(GAME, 'dsh_state.json')
+WORLD = os.path.join(IO, 'dsh_world.bin')
+
+
+def _wait_world(timeout=1.0):
+    """等世界快照追上状态文件，避免用旧快照计算。"""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            st_age = os.path.getmtime(STATE)
+            wd_age = os.path.getmtime(WORLD)
+        except OSError:
+            return
+        if wd_age >= st_age - 3.0:
+            return
+        time.sleep(0.1)
+
+
+
+
+def _emit_current(st, events, cur, slots, timeout=8.0):
+    # 正式计算持锁期间不要抢请求文件（会互相覆盖 RESP）
+    if os.path.exists(LOCK):
+        return
+    """只算当前组合，让面板的「当前伤害」尽快刷新（计算器会顺手写 dsh_mobexact.txt）。"""
+    if not events:
+        return
+    lines = []
+    payload = ','.join(str(x) for x in cur)
+    for eid, evid in events:
+        lines.append('%d|%s|%d|%d' % (eid, payload, slots, evid))
+    try:
+        import calc_server
+        seq = 'SEQ %d' % time.time_ns()
+        if os.path.exists(RESP):
+            os.remove(RESP)
+        with open(REQ, 'w', encoding='ascii') as f:
+            f.write(seq + '\n' + '\n'.join(lines))
+        calc_server.ensure()
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if os.path.exists(RESP):
+                break
+            time.sleep(0.05)
+        if not os.path.exists(RESP):
+            return
+        rows2 = []
+        try:
+            with open(RESP, encoding='utf-8', errors='replace') as f:
+                for line in f:
+                    parts = line.strip().split('|')
+                    if len(parts) < 4:
+                        continue
+                    try:
+                        eid = int(parts[0])
+                        dmg = int(parts[3])
+                    except ValueError:
+                        continue
+                    if dmg == -1:
+                        continue
+                    rows2.append((eid, dmg))
+        except OSError:
+            return
+        # 用游戏内「带猎手/光环」的求值（与地图红字同源）
+        try:
+            import ingame as _ig3
+            _csv3 = ','.join(str(x) for x in cur[:slots])
+            _gd3 = {}
+            for _e3, _d3 in rows2:
+                _r3 = _ig3.eval_once(_e3, slots, [_csv3], timeout=3.0)
+                if _r3:
+                    _v3 = _r3[0][1]
+                    if 0 <= _v3 < 100000000:
+                        _gd3[_e3] = _v3
+            if _gd3:
+                rows2 = [(_e3, _gd3.get(_e3, _d3)) for _e3, _d3 in rows2]
+        except Exception:
+            pass
+        # 当前伤害优先用游戏内求值（含光环），失败则用模型值
+        try:
+            import ingame as _ig6
+            _csv6 = ','.join(str(x) for x in cur[:slots])
+            _gd6 = {}
+            for _e6, _d6 in rows2:
+                _r6 = _ig6.eval_once(_e6, slots, [_csv6], timeout=6.0)
+                if _r6:
+                    _v6 = _r6[0][1]
+                    if 0 <= _v6 < 100000000:
+                        _gd6[_e6] = _v6
+            if _gd6:
+                rows2 = [(_e6, _gd6.get(_e6, _d6)) for _e6, _d6 in rows2]
+        except Exception:
+            pass
+        _atomic_write(os.path.join(IO, 'dsh_mobcur.txt'),
+                      '\n'.join('%d|0|0|%d' % (e, d) for e, d in rows2))
+    except Exception:
+        pass
+
+
+
+def _atomic_write(path, text):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+
+_recovered_this_run = [False]
+
+
+def _recover_server():
+    if _recovered_this_run[0]:
+        return
+    _recovered_this_run[0] = True
+    try:
+        add_blacklist_from_log()
+    except Exception:
+        pass
+    try:
+        import calc_server
+        calc_server.stop()
+        calc_server.ensure()
+    except Exception:
+        pass
+
+
+def _three_phase(st, events, cur, slots, quiet=True):
+    """装备 → 技能 → 再装备（带最优技能），取三者最优。"""
+    black = load_blacklist()
+    try:
+        _costs = ensure_skill_costs(st, events, cur, slots)
+    except Exception:
+        _costs = {}
+    skills = active_skills(st, _costs)
+    slot_tags = []
+    try:
+        _max_slot = int(os.environ.get('DSH_SKILL_SLOTS', '12'))
+    except ValueError:
+        _max_slot = 2
+    _placed = set(int(x) for x in (st.get('combo') or []) if x)
+    for sid in skills:
+        if sid in _placed:
+            continue
+        for slot in range(min(_max_slot, 12)):
+            slot_tags.append('k0_%d' % sid)
+            break
+
+    def combos_for(eid, evid):
+        keep = [c for c in combos if True]  # placeholder, replaced below
+        return keep
+
+    px = int(st.get('x') or 0)
+    py = int(st.get('y') or 0)
+    _dist = {}
+    for m in (st.get('allmobs') or []):
+        nm = str(m.get('n', ''))
+        if not nm.startswith('怪物'):
+            continue
+        e2 = live.monster_id(nm)
+        if e2 is None:
+            continue
+        try:
+            d = abs(int(m.get('x') or 0) - px) + abs(int(m.get('y') or 0) - py)
+        except (TypeError, ValueError):
+            d = 9999
+        if e2 not in _dist or d < _dist[e2]:
+            _dist[e2] = d
+    # 优先用面板写的 near.json（寻路距离），但必须坐标一致
+    near = set()
+    try:
+        _nf = os.path.join(HERE, 'out', 'near.json')
+        with open(_nf, encoding='utf-8') as _f:
+            _nj = json.load(_f)
+        if isinstance(_nj, dict):
+            _pos = [int(st.get('x') or 0), int(st.get('y') or 0)]
+            _mid = int(st.get('map') or 0)
+            if _nj.get('pos') == _pos and int(_nj.get('map') or 0) == _mid:
+                near = set(int(x) for x in (_nj.get('eids') or []))
+        elif isinstance(_nj, list):
+            near = set(int(x) for x in _nj)
+    except Exception:
+        near = set()
+    if not near:
+        near = set(sorted([e[0] for e in events], key=lambda x: _dist.get(x, 9999))[:3])
+
+    import calc_server
+
+    _timings = []
+    _phase_deadline = time.time() + 180.0
+
+    def ask(lines, timeout=25.0, label=''):
+        import calc_server
+        if time.time() > _phase_deadline:
+            return []
+        _t0 = time.time()
+        seq = 'SEQ %d' % time.time_ns()
+        if os.path.exists(RESP):
+            os.remove(RESP)
+        with open(REQ, 'w', encoding='ascii') as f:
+            f.write(seq + '\n' + '\n'.join(lines))
+        calc_server.ensure()
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if os.path.exists(RESP):
+                break
+            try:
+                if calc_server.beat_age() > 600.0:
+                    return []
+            except Exception:
+                pass
+            time.sleep(0.05)
+        if not os.path.exists(RESP):
+            globals()['_CONSEC_TIMEOUT'] = globals().get('_CONSEC_TIMEOUT', 0) + 1
+            if globals()['_CONSEC_TIMEOUT'] >= 2:
+                globals()['_CONSEC_TIMEOUT'] = 0
+                try:
+                    import calc_server
+                    calc_server.stop()
+                    time.sleep(1.0)
+                    calc_server.start()
+                except Exception:
+                    pass
+            else:
+                _recover_server()
+            _timings.append((label + '_timeout', round(time.time() - _t0, 2), 0))
+            return []
+        out = []
+        try:
+            # 批次结果可能还没写完：条数不足时稍等重读（最多 3 次）
+            _last_size = -1
+            _stable = 0
+            _deadline = time.time() + min(timeout, 120.0)
+            while time.time() < _deadline:
+                out = []
+                try:
+                    _sz = os.path.getsize(RESP)
+                except OSError:
+                    _sz = -1
+                _done = False
+                with open(RESP, encoding='utf-8', errors='replace') as f:
+                    for line in f:
+                        if line.startswith('DONE|'):
+                            _done = True
+                            continue
+                        parts = line.strip().split('|')
+                        if len(parts) < 4:
+                            continue
+                        try:
+                            eid = int(parts[0])
+                            ids = [int(x) for x in parts[2].split(',') if x != '']
+                            dmg = int(parts[3])
+                        except ValueError:
+                            continue
+                        tag = parts[5] if len(parts) > 5 else ''
+                        out.append((eid, tag, ids, dmg))
+                if _done and out:
+                    break
+                if len(out) >= len(lines):
+                    break
+                if _sz == _last_size:
+                    _stable += 1
+                    if _stable >= 2 and out:
+                        break
+                else:
+                    _stable = 0
+                _last_size = _sz
+                time.sleep(0.05)
+            for eid, tag, ids, dmg in out:
+                try:
+                    _log_sample(st, eid, ids, tag, dmg)
+                except Exception:
+                    pass
+        except OSError:
+            return []
+        finally:
+            _timings.append((label, round(time.time() - _t0, 2), len(out) if 'out' in dir() else 0))
+        globals()['_CONSEC_TIMEOUT'] = 0
+        return out
+
+    # 候选装备
+    slots, cur, combos_all = build_combos(st)
+
+    def equip_candidates(eid, evid):
+        keep = [c for c in combos_all
+                if _combo_ok(st, eid, c, cur)
+                and ('%d|%d|%s' % (eid, evid, ','.join(str(x) for x in c))) not in black]
+        return keep or [cur]
+
+    # 阶段 A：装备（当前技能）
+    def quick_candidates(eid, evid):
+        items2 = [0] + sorted(set(list(st.get('weapons') or []) + list(st.get('armors') or [])))
+        cs = [cur[:]]
+        for g in items2:
+            for c in ([g, cur[1]], [cur[0], g]):
+                if c not in cs:
+                    cs.append(c)
+        return cs
+
+    lines = []
+    # 面板只显示最近两只怪，远处的怪不参与计算
+    for eid, evid in [(e, v) for e, v in events if e in near]:
+        cand = equip_candidates(eid, evid) if eid in near else quick_candidates(eid, evid)
+        payload = ';'.join(','.join(str(x) for x in c) for c in cand)
+        lines.append('%d|%s|%d|%d' % (eid, payload, slots, evid))
+    resA = ask(lines, 90.0, 'A')
+    base = {}
+    bestA = {}
+    topA = {}
+    for eid, tag, ids, dmg in resA:
+        if dmg == -1:
+            continue
+        if ids[:slots] == cur[:slots]:
+            base[eid] = dmg
+        if eid not in bestA or dmg < bestA[eid][1]:
+            bestA[eid] = (ids, dmg)
+        lst = topA.setdefault(eid, [])
+        lst.append((dmg, ids))
+    for eid in topA:
+        topA[eid] = [t[1] for t in sorted(topA[eid], key=lambda x: x[0])[:20]]
+
+    # 阶段 A2：从 A 的最优出发再扩一圈（多轮单格替换）
+    try:
+        _pool = sorted({g for c in combos_all for g in c if g})
+        _lock = first_locked()
+        _lines2 = []
+        _a2_seen = set()
+        for _eid, _evid in [(e, v) for e, v in events if e in near]:
+            _b = bestA.get(_eid)
+            if not _b:
+                continue
+            _seeds = [list(_b[0][:slots])]
+            for _ids in (topA.get(_eid) or [])[:2]:
+                _s2 = list(_ids[:slots])
+                if _s2 not in _seeds:
+                    _seeds.append(_s2)
+            for _arr in _seeds:
+                for _slot in range(slots):
+                    if _lock and _slot == 0:
+                        continue
+                    for _g in _pool + [0]:
+                        if _g == _arr[_slot]:
+                            continue
+                        _c = _arr[:]
+                        _c[_slot] = _g
+                        _nz = [x for x in _c if x]
+                        if len(_nz) != len(set(_nz)):
+                            continue
+                        if not conflict_ok(_c):
+                            continue
+                        _seen = (_eid, tuple(_c))
+                        if _seen in _a2_seen:
+                            continue
+                        _a2_seen.add(_seen)
+                        _lines2.append('%d|%s|%d|%d' % (
+                            _eid, ','.join(str(x) for x in _c), slots, _evid))
+        if _lines2:
+            _lines2 = _lines2[:320]
+            for _eid, _tag, _ids, _dmg in ask(_lines2, 60.0, 'A2'):
+                if _dmg == -1:
+                    continue
+                if _eid not in bestA or _dmg < bestA[_eid][1]:
+                    bestA[_eid] = (_ids, _dmg)
+    except Exception:
+        pass
+
+    # 动态校准已停用（面板当前伤害改由游戏端直接写入）
+
+    # 普攻打不动的怪（伤害 ≤0）也参与技能搜索：技能可能是固定伤害/破防
+    near_pos = set(e for e in near
+                   if bestA.get(e, (None, 0))[1] > 0 or skills)
+
+    # 阶段 B：技能（当前装备），只看会受伤的怪
+    hurt = [e for e in events
+            if bestA.get(e[0], (None, 0))[1] > 0 and slot_tags and e[0] in near_pos]
+    bestB = {}
+    if hurt and slot_tags:
+        lines = []
+        for eid, evid in hurt:
+            payload = ','.join(str(x) for x in cur)
+            for tag in slot_tags:
+                lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
+        topB = {}
+        for eid, tag, ids, dmg in ask(lines, 15.0, 'B'):
+            if dmg == -1 or not tag:
+                continue
+            if eid not in bestB or dmg < bestB[eid][1]:
+                bestB[eid] = (tag, dmg)
+            topB.setdefault(eid, []).append((dmg, tag))
+        for eid in topB:
+            topB[eid] = [t[1] for t in sorted(topB[eid], key=lambda x: x[0])[:5]]
+
+    # 阶段 C：带最优技能再枚举装备
+    bestC = {}
+    if bestB:
+        lines = []
+        for eid, evid in events:
+            if eid not in near_pos:
+                continue
+            tag = bestB.get(eid)
+            if not tag:
+                continue
+            # 只对 A 阶段的前几名装备复验技能，避免重复全枚举
+            _eqs = list((topA.get(eid) or [cur])[:5])
+            if cur not in _eqs:
+                _eqs.append(cur)
+            payload = ';'.join(','.join(str(x) for x in c) for c in _eqs)
+            lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag[0]))
+        if lines:
+            for eid, tag, ids, dmg in ask(lines, 18.0, 'C'):
+                if dmg == -1:
+                    continue
+                if eid not in bestC or dmg < bestC[eid][1]:
+                    bestC[eid] = (ids, dmg, tag)
+
+    # 阶段 D：装备前 5 × 技能前 5 交叉验证
+    bestD = {}
+    try:
+        if hurt and slot_tags:
+            lines = []
+            for eid, evid in hurt:
+                if eid not in near_pos:
+                    continue
+                eqs = topA.get(eid) or [cur]
+                tgs = topB.get(eid) or []
+                if not tgs:
+                    continue
+                for eq in eqs[:3]:
+                    payload = ','.join(str(x) for x in eq)
+                    for tag in tgs[:3]:
+                        lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
+            if lines:
+                for eid, tag, ids, dmg in ask(lines, 15.0, 'D'):
+                    if dmg == -1:
+                        continue
+                    if eid not in bestD or dmg < bestD[eid][1]:
+                        bestD[eid] = (ids, dmg, tag)
+    except Exception:
+        bestD = {}
+
+    # 阶段 E：最近 3 只怪，装备前 20 × 全部槽位标签（兜住「换装备+换槽位」）
+    bestE = {}
+    try:
+        px = int(st.get('x') or 0)
+        py = int(st.get('y') or 0)
+        dist = {}
+        for m in (st.get('allmobs') or []):
+            nm = str(m.get('n', ''))
+            if not nm.startswith('怪物'):
+                continue
+            e2 = live.monster_id(nm)
+            if e2 is None:
+                continue
+            try:
+                d = abs(int(m.get('x') or 0) - px) + abs(int(m.get('y') or 0) - py)
+            except (TypeError, ValueError):
+                d = 9999
+            if e2 not in dist or d < dist[e2]:
+                dist[e2] = d
+        near = []
+        try:
+            _nf2 = os.path.join(HERE, 'out', 'near.json')
+            if time.time() - os.path.getmtime(_nf2) < 20:
+                with open(_nf2, encoding='utf-8') as _f2:
+                    near = [int(x) for x in json.load(_f2)]
+        except Exception:
+            near = []
+        if not near:
+            near = sorted([e[0] for e in events], key=lambda x: dist.get(x, 9999))[:3]
+        all_tags = list(slot_tags)
+        lines = []
+        if all_tags:
+            for eid, evid in events:
+                if eid not in near_pos:
+                    continue
+                eqs = topA.get(eid) or [cur]
+                if cur not in eqs:
+                    eqs = eqs + [cur]
+                for eq in (eqs[:3] if first_locked() else eqs[:8]):
+                    payload = ','.join(str(x) for x in eq)
+                    for tag in all_tags:
+                        lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
+        if lines:
+            for eid, tag, ids, dmg in ask(lines, 20.0, 'E'):
+                if dmg == -1:
+                    continue
+                if eid not in bestE or dmg < bestE[eid][1]:
+                    bestE[eid] = (ids, dmg, tag)
+    except Exception:
+        bestE = {}
+
+    # 阶段 F：最近 3 只，试「两个槽位同时换技能」
+    bestF = {}
+    try:
+        if skills and near:
+            lines = []
+            pairs = []
+            try:
+                _sk = int(os.environ.get('DSH_SKILL_SLOTS', '12'))
+            except ValueError:
+                _sk = 2
+            for a in skills:
+                for b in skills:
+                    # 同一技能不能摆两次（游戏里不合法）
+                    if a == b:
+                        continue
+                    pairs.append((0, a, 1, b))
+            # 双技能组合成本高：每只怪最多试 80 种组合
+            pairs = pairs[:80]
+            for eid, evid in events:
+                if eid not in near_pos:
+                    continue
+                eq = (bestE.get(eid) or bestA.get(eid) or (cur, 0))[0]
+                payload = ','.join(str(x) for x in eq)
+                for i, a, j, b in pairs:
+                    arr = [-1] * 12
+                    arr[i] = a
+                    arr[j] = b
+                    tag = 'c' + ','.join(str(x) for x in arr)
+                    lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
+            if lines:
+                for eid, tag, ids, dmg in ask(lines, 20.0, 'F'):
+                    if dmg == -1:
+                        continue
+                    if eid not in bestF or dmg < bestF[eid][1]:
+                        bestF[eid] = (ids, dmg, tag)
+    except Exception:
+        bestF = {}
+
+    # 阶段 G：邻域精修（适配 3~6 格，两轮单格替换）
+    bestG = {}
+    try:
+        items2 = [0] + sorted(set(list(st.get('weapons') or []) + list(st.get('armors') or [])
+                                  + [g for g in cur if g]))
+        for eid, evid in events:
+            if eid not in near_pos:
+                continue
+            base_ids = None
+            base_dmg = None
+            base_tag = ''
+            for cand in (bestF.get(eid), bestE.get(eid), bestC.get(eid), bestA.get(eid)):
+                if cand:
+                    if base_dmg is None or cand[1] < base_dmg:
+                        base_ids = cand[0]
+                        base_dmg = cand[1]
+                        base_tag = cand[2] if len(cand) > 2 else ''
+            if base_ids is None:
+                continue
+            cur_ids = list(base_ids)
+            for _round in range(2):
+                lines = []
+                _slots_iter = range(len(cur_ids))
+                if first_locked():
+                    _slots_iter = range(1, len(cur_ids))
+                for slot in _slots_iter:
+                    for g in items2:
+                        if cur_ids[slot] == g:
+                            continue
+                        if g and g in cur_ids:
+                            continue
+                        trial = list(cur_ids)
+                        trial[slot] = g
+                        if not conflict_ok(trial):
+                            continue
+                        payload = ','.join(str(x) for x in trial)
+                        if base_tag:
+                            lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, base_tag))
+                        else:
+                            lines.append('%d|%s|%d|%d' % (eid, payload, slots, evid))
+                if not lines:
+                    break
+                got = ask(lines, 15.0, 'G')
+                better = None
+                for _e, tag2, ids2, dmg2 in got:
+                    if dmg2 == -1:
+                        continue
+                    if _dmg_better := (base_dmg is None or dmg2 < base_dmg):
+                        if better is None or dmg2 < better[1]:
+                            better = (ids2, dmg2, tag2)
+                if better:
+                    cur_ids, base_dmg, base_tag = better[0], better[1], better[2] or base_tag
+                else:
+                    break
+            bestG[eid] = (cur_ids, base_dmg, base_tag)
+    except Exception:
+        bestG = {}
+
+    rows = []
+    for eid, evid in events:
+        cands = []
+        if eid in bestA:
+            cands.append((bestA[eid][1], bestA[eid][0], ''))
+        if eid in bestB:
+            cands.append((bestB[eid][1], cur, bestB[eid][0]))
+        if eid in bestC:
+            cands.append((bestC[eid][1], bestC[eid][0], bestC[eid][2]))
+        if eid in bestD:
+            cands.append((bestD[eid][1], bestD[eid][0], bestD[eid][2]))
+        if eid in bestE:
+            cands.append((bestE[eid][1], bestE[eid][0], bestE[eid][2]))
+        if eid in bestF:
+            cands.append((bestF[eid][1], bestF[eid][0], bestF[eid][2]))
+        if eid in bestG:
+            cands.append((bestG[eid][1], bestG[eid][0], bestG[eid][2]))
+        def _safe(c):
+            nz = [x for x in c[1] if x]
+            return len(nz) == len(set(nz))
+        cands = [c for c in cands if _safe(c)]
+        # 技能类建议若伤害低于当前的 30%（含负数），视为模拟偏差，丢弃
+        _base2 = base.get(eid)
+        if _base2 is not None and 0 < _base2 < 100000000:
+            cands = [c for c in cands
+                     if not (c[2] and c[2][:1] in ('c', 'k', 's') and c[0] < _base2 * 0.3)]
+        _cur_skills = set(int(x) for x in (st.get('combo') or []) if x)
+
+        def _is_permute(c):
+            tg = c[2] or ''
+            if not tg.startswith('c'):
+                return False
+            try:
+                arrp = [int(x) for x in tg[1:].split(',') if x not in ('', '-1')]
+            except ValueError:
+                return False
+            return set(x for x in arrp if x > 0) == _cur_skills
+
+        cands = [c for c in cands if not _is_permute(c)]
+        if not cands:
+            continue
+        # 普攻判负（哨兵）时，优先展示带技能的方案
+        if _base2 is not None and _base2 >= 100000000:
+            _tagged = [c for c in cands if c[2]]
+            if _tagged:
+                cands = _tagged
+        dmg, ids, tag = min(cands, key=lambda x: x[0])
+        rows.append((eid, base.get(eid, dmg), ids, dmg, tag))
+
+    try:
+        dbg = {
+            'cur': cur, 'slots': slots,
+            'A': len(bestA), 'B': len(bestB), 'C': len(bestC),
+            'D': len(bestD), 'E': len(bestE), 'F': len(bestF), 'G': len(bestG),
+            'near': near if 'near' in dir() else [],
+        }
+        json.dump(dbg, open(os.path.join(HERE, 'out', 'phase_debug.json'), 'w', encoding='utf-8'),
+                  ensure_ascii=False)
+    except Exception:
+        pass
+
+    try:
+        json.dump({'at': time.strftime('%H:%M:%S'), 'timings': _timings},
+                  open(os.path.join(IO, 'phase_times.json'), 'w', encoding='utf-8'),
+                  ensure_ascii=False)
+    except Exception:
+        pass
+
+    try:
+        _emit_current(st, events, cur, slots)
+    except Exception:
+        pass
+
+    # 让游戏裁决「模型最优 vs 当前」（含光环），结果才可信
+    try:
+        import ingame as _ig7
+        _cur7 = ','.join(str(x) for x in cur[:slots])
+        _rows7 = []
+        for _e7, _b7, _i7, _d7, _t7 in rows:
+            _cand7 = ','.join(str(x) for x in (_i7 or [])[:slots])
+            if _cand7 and _cand7 != _cur7 and not _t7:
+                _r7 = _ig7.eval_once(_e7, slots, [_cur7, _cand7], timeout=6.0)
+                if _r7:
+                    _gd7 = dict(_r7)
+                    _gcur7 = _gd7.get(_cur7)
+                    _gbest7 = _gd7.get(_cand7)
+                    if _gcur7 is not None and _gcur7 >= 0:
+                        _b7 = _gcur7
+                    if _gbest7 is not None and _gbest7 >= 0:
+                        _d7 = _gbest7
+            _rows7.append((_e7, _b7, _i7, _d7, _t7))
+        rows = _rows7
+    except Exception:
+        pass
+    _atomic_write(OUT, '\n'.join('%d|%d|%s|%d%s' % (e, b, ','.join(str(x) for x in i2), d2,
+                                                    ('|' + t2) if t2 else '')
+                                  for e, b, i2, d2, t2 in rows))
+    # 充能建议：带「充能」的装备，保留技能标签，分别试开/关
+    try:
+        _evd = dict(monster_events(st))
+        _v181 = st.get('v181') or {}
+        _charge_ids = []
+        for _g in cur:
+            if not _g:
+                continue
+            try:
+                _row = (live.DB.get('Weapons') or [])[_g]
+                _desc = str((_row or {}).get('description') or '')
+            except Exception:
+                _desc = ''
+            if _desc.startswith('充能'):
+                _cur_v = int(_v181.get(str(_g), 0) or 0)
+                if _cur_v in (-1, 0):
+                    _charge_ids.append(int(_g))
+        try:
+            with open(os.path.join(IO, 'dsh_charge_dbg.txt'), 'w', encoding='utf-8') as _df:
+                _df.write('cur=%r\nids=%r\nrows=%d\nhave_live_db=%r\n' % (
+                    cur, _charge_ids, len(rows), (live.DB is not None)))
+        except Exception:
+            pass
+        _adv = []
+        if os.environ.get('DSH_CHARGE_ADV') == '1' and _charge_ids and rows:
+            _lines = []
+            _meta = []
+            for _r in rows:
+                _e = _r[0]
+                _ev = _evd.get(_e, 0)
+                _tg = _r[4] or ''
+                for _arr in (_r[2], cur):
+                    for _state in (-1, 0):
+                        _spec = ';'.join('%d:%d' % (i, _state) for i in _charge_ids)
+                        _lines.append('%d|%s|%d|%d|%s|%d||%s' % (
+                            _e, ','.join(str(x) for x in _arr), slots, _ev, _tg, 0, _spec))
+                        _meta.append((_e, _state))
+            _res = ask(_lines, 25.0, 'H')
+            try:
+                with open(os.path.join(IO, 'dsh_charge_dbg.txt'), 'a', encoding='utf-8') as _af:
+                    _af.write('ask lines=%d res=%d ids=%r\n' % (len(_lines), len(_res), _charge_ids))
+            except Exception:
+                pass
+            _best = {}
+            for _i, (_e, _tag, _ids, _dmg) in enumerate(_res):
+                if _dmg == -1 or _i >= len(_meta):
+                    continue
+                _state = _meta[_i][1]
+                if _e not in _best or _dmg < _best[_e][0]:
+                    _best[_e] = (_dmg, _state, list(_ids))
+            _cur_on = all(int(_v181.get(str(i), 0) or 0) == -1 for i in _charge_ids)
+            _cur_stv = -1 if _cur_on else 0
+            try:
+                with open(os.path.join(IO, 'dsh_charge_dbg.txt'), 'a', encoding='utf-8') as _af:
+                    _af.write('best=%r cur_stv=%r charge_ids=%r v181=%r rows=%r\n' % (
+                        _best, _cur_stv, _charge_ids, _v181, [(r[0], r[3], r[4]) for r in rows]))
+            except Exception:
+                pass
+            for _r in rows:
+                _b = _best.get(_r[0])
+                if not _b:
+                    continue
+                _dmg2, _stv2, _ids2 = _b
+                if _dmg2 < _r[3] and _stv2 != _cur_stv:
+                    _adv.append('%d|%d|%d|%d|%s' % (_r[0], _evd.get(_r[0], 0), _stv2, _dmg2,
+                                                    ','.join(str(x) for x in _ids2)))
+        _atomic_write(os.path.join(IO, 'dsh_charge.txt'), '\n'.join(_adv))
+        # 被动建议：R 键切换的两套被动，试另一套是否更优
+        try:
+            _sw = ',' + str(st.get('switches') or '').strip(',') + ','
+            _vsel = st.get('vsel') or {}
+            _cur284 = 0
+            try:
+                _cur284 = int(_vsel.get('284') or 0)
+            except (TypeError, ValueError):
+                _cur284 = 0
+            if _cur284 not in (226, 227):
+                _cur284 = 227
+            _flip = 226 if _cur284 == 227 else 227
+            _lines = []
+            _meta = []
+            for _r in rows:
+                _e = _r[0]
+                _ev = _evd.get(_e, 0)
+                _tg = _r[4] or ''
+                for _arr in (_r[2], cur):
+                    _lines.append('%d|%s|%d|%d|%s|%d|%d|' % (
+                        _e, ','.join(str(x) for x in _arr), slots, _ev, _tg, 0, _flip))
+                    _meta.append((_e, _flip))
+            _padv = []
+            if os.environ.get('DSH_PASSIVE_ADV') == '1' and _lines:
+                _pres = ask(_lines, 25.0, 'I')
+                _pbest = {}
+                for _i, (_e, _tag, _ids, _dmg) in enumerate(_pres):
+                    if _dmg == -1 or _i >= len(_meta):
+                        continue
+                    if _e not in _pbest or _dmg < _pbest[_e][0]:
+                        _pbest[_e] = (_dmg, list(_ids))
+                for _r in rows:
+                    _b = _pbest.get(_r[0])
+                    if not _b:
+                        continue
+                    if _b[0] < _r[3]:
+                        _padv.append('%d|%d|%d|%d|%s' % (_r[0], _evd.get(_r[0], 0), _flip, _b[0],
+                                                        ','.join(str(x) for x in _b[1])))
+            _atomic_write(os.path.join(IO, 'dsh_passive.txt'), '\n'.join(_padv))
+        except Exception:
+            pass
+    except Exception:
+        pass
+    except Exception:
+        try:
+            import traceback as _tb
+            with open(os.path.join(IO, 'dsh_charge_err.txt'), 'w', encoding='utf-8') as _ef:
+                _ef.write(_tb.format_exc())
+        except Exception:
+            pass
+    try:
+        hist_path = os.path.join(HERE, 'out', 'gear_history.json')
+        hist = {}
+        if os.path.exists(hist_path):
+            with open(hist_path, encoding='utf-8') as hf:
+                hist = json.load(hf) or {}
+        for eid, base2, ids, dmg, tag in rows:
+            hist[str(eid)] = [ids, dmg]
+        with open(hist_path, 'w', encoding='utf-8') as hf:
+            json.dump(hist, hf, ensure_ascii=False)
+    except Exception:
+        pass
+    return [(e, b, i2, d2) for e, b, i2, d2, _t in rows]
+
+
+def _refresh_locked(quiet=False):
+    st = live.read_state()
+    if not st:
+        return []
+    _wait_world()
+    try:
+        _ev = monster_events(st)
+        _cur = [int(x) for x in (st.get('equips') or [])]
+        _slots = int(st.get('slots') or 2)
+        _emit_current(st, _ev, _cur, _slots)
+    except Exception:
+        pass
+    events = monster_events(st)
+    if not events:
+        return []
+    slots, cur, combos = build_combos(st)
+
+    # 装备/技能变化 → 必须完整枚举；只有属性/血量变化才允许快速路径
+    _loadout = '%s|%s|%s' % (st.get('equips'), st.get('skills'), st.get('slots'))
+    _sig_path = os.path.join(IO, 'last_loadout.txt')
+    _last = ''
+    try:
+        with open(_sig_path, encoding='utf-8', errors='replace') as lf:
+            _last = lf.read().strip()
+    except OSError:
+        pass
+    _loadout_changed = (_loadout != _last)
+    if _loadout_changed:
+        try:
+            with open(_sig_path, 'w', encoding='utf-8') as lf:
+                lf.write(_loadout)
+        except OSError:
+            pass
+
+    quick = {}
+    if False and not _loadout_changed:
+        try:
+            quick = quick_check(st, events, cur, slots, 15.0)
+        except Exception:
+            quick = {}
+    if quick:
+        need_full = False
+        for _eid, (_qd, _qb) in quick.items():
+            if _qb < _qd - max(3.0, abs(_qd) * 0.08):
+                need_full = True
+                break
+        if not need_full:
+            adv = {}
+            try:
+                adv = slot_advice(st, events, cur, slots,
+                                  dict((e, v[0]) for e, v in quick.items()), 3, 20.0)
+            except Exception:
+                adv = {}
+            # 读现有结果，只有更优才覆盖
+            _old = {}
+            try:
+                with open(OUT, encoding='utf-8', errors='replace') as of:
+                    for ln in of:
+                        p3 = ln.strip().split('|')
+                        if len(p3) < 4:
+                            continue
+                        try:
+                            _old[int(p3[0])] = (int(p3[1]),
+                                                [int(x) for x in p3[2].split(',') if x != ''],
+                                                int(p3[3]),
+                                                p3[4] if len(p3) > 4 else '')
+                        except ValueError:
+                            continue
+            except OSError:
+                _old = {}
+
+            rows = []
+            for _eid, (_qd, _qb) in quick.items():
+                _ids = cur
+                _dmg = _qd
+                _tag = ''
+                _a = adv.get(_eid)
+                if _a:
+                    _tag = _a[0]
+                    if _a[1] < _dmg:
+                        _ids, _dmg = cur, _a[1]
+                _prev = _old.get(_eid)
+                if _prev and _prev[2] <= _dmg:
+                    rows.append((_eid, _prev[0], _prev[1], _prev[2], _prev[3]))
+                else:
+                    rows.append((_eid, _qd, _ids, _dmg, _tag))
+            _atomic_write(OUT, '\n'.join('%d|%d|%s|%d%s' % (e, b, ','.join(str(x) for x in i2), d2,
+                                                            ('|' + t2) if t2 else '')
+                                          for e, b, i2, d2, t2 in rows))
+            return [(e, b, i2, d2) for e, b, i2, d2, _t in rows]
+
+    try:
+        _res = _three_phase(st, events, cur, slots, quiet)
+    except Exception:
+        _res = []
+    if _res:
+        return _res
+
+    black = load_blacklist()
+    lines = []
+    for eid, evid in events:
+        keep = [c for c in combos
+                if _combo_ok(st, eid, c, cur)
+                and ('%d|%d|%s' % (eid, evid, ','.join(str(x) for x in c))) not in black]
+        if not keep:
+            keep = [cur]
+        payload = ';'.join(','.join(str(x) for x in c) for c in keep)
+        lines.append('%d|%s|%d|%d' % (eid, payload, slots, evid))
+    SEQ = 'SEQ %d' % time.time_ns()
+    with open(REQ, 'w', encoding='ascii') as f:
+        f.write(SEQ + '\n' + '\n'.join(lines))
+    try:
+        with open(LOG, 'a', encoding='utf-8') as lf:
+            lf.write('--- REQ ' + str(time.time()) + chr(10))
+    except OSError:
+        pass
+    if os.path.exists(RESP):
+        os.remove(RESP)
+    if not quiet:
+        print('%d 个怪物事件，每只 %d 组候选，启动计算实例 ...' % (len(events), len(combos)))
+
+    import calc_server
+    calc_server.ensure()
+
+    def wait_resp(seconds=20.0):
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            if os.path.exists(RESP):
+                return True
+            try:
+                if calc_server.beat_age() > 35.0:
+                    if not quiet:
+                        print('实例心跳停止，判定卡死')
+                    return False
+            except Exception:
+                pass
+            time.sleep(0.05)
+        return False
+
+    if not wait_resp():
+        if not quiet:
+            print('计算超时，重启常驻实例后重试 ...')
+        try:
+            add_blacklist_from_log()
+        except Exception:
+            pass
+        calc_server.stop()
+        calc_server.ensure()
+        try:
+            black2 = load_blacklist()
+            SEQ = 'SEQ %d' % time.time_ns()
+            payload = open(REQ, encoding='ascii', errors='replace').read()
+            body = payload.split('\n', 1)[1] if '\n' in payload else payload
+            kept = []
+            for line in body.split('\n'):
+                parts = line.split('|')
+                if len(parts) >= 3:
+                    key = '%s|%s|%s' % (parts[0], parts[3] if len(parts) > 3 else '0', parts[1])
+                    if key in black2:
+                        continue
+                kept.append(line)
+            with open(REQ, 'w', encoding='ascii') as f:
+                f.write(SEQ + '\n' + '\n'.join(kept))
+        except OSError:
+            pass
+        if not wait_resp(30.0):
+            if not quiet:
+                print('重试仍超时，放弃本次计算')
+            return []
+    if not os.path.exists(RESP):
+        if not quiet:
+            print('没有结果，日志：%s' % LOG)
+        return []
+
+    exact = {}
+    for row in (st.get("mobdmg") or []):
+        try:
+            exact[int(row.get("eid", -1))] = int(row.get("dmg", -1))
+        except (TypeError, ValueError):
+            continue
+
+    best = {}
+    cur_dmg = {}
+    for line in open(RESP, encoding='utf-8', errors='replace'):
+        parts = line.strip().split('|')
+        if len(parts) != 4:
+            continue
+        try:
+            eid = int(parts[0])
+            _evid = int(parts[1])
+            ids = [int(x) for x in parts[2].split(',') if x != '']
+            dmg = int(parts[3])
+        except ValueError:
+            continue
+        if dmg == -1:
+            continue
+        if ids == cur:
+            cur_dmg[eid] = dmg
+        old = best.get(eid)
+        if old is None or dmg < old[1]:
+            best[eid] = (ids, dmg)
+
+    rows = []
+    skipped = 0
+    for eid, (ids, dmg) in best.items():
+        base = exact.get(eid)
+        calc_cur = cur_dmg.get(eid)
+        if base is not None and base != -1 and calc_cur is not None and calc_cur != -1:
+            limit = max(3.0, abs(base) * 0.15)
+            if abs(calc_cur - base) > limit:
+                skipped += 1
+                continue
+        if base is None or base < 0:
+            base = cur_dmg.get(eid, dmg)
+        rows.append((eid, base, ids, dmg))
+    if skipped:
+        print('跳过 %d 只：计算实例与游戏当前值偏差过大（事件光环/协同未计入）' % skipped)
+
+    advice = {}
+    try:
+        equip_dmg = dict((e, v[1]) for e, v in best.items())
+        advice = slot_advice(st, events, cur, slots, equip_dmg, 3, 20.0)
+    except Exception:
+        advice = {}
+    merged = []
+    for eid, base, ids, dmg in rows:
+        tag = ''
+        a = advice.get(eid)
+        if a:
+            tag = a[0]
+            if a[1] < dmg:
+                ids, dmg = cur, a[1]
+        merged.append((eid, base, ids, dmg, tag))
+
+    with open(OUT, 'w', encoding='utf-8') as f:
+        f.write('\n'.join('%d|%d|%s|%d%s' % (eid, base, ','.join(str(x) for x in ids), dmg,
+                                             ('|' + tag) if tag else '')
+                          for eid, base, ids, dmg, tag in merged))
+
+    # 历史推荐（跨图复用同 id）
+    try:
+        hist_path = os.path.join(HERE, 'out', 'gear_history.json')
+        hist = {}
+        if os.path.exists(hist_path):
+            with open(hist_path, encoding='utf-8') as hf:
+                hist = json.load(hf) or {}
+        for eid, base, ids, dmg, tag in merged:
+            hist[str(eid)] = [ids, dmg]
+        with open(hist_path, 'w', encoding='utf-8') as hf:
+            json.dump(hist, hf, ensure_ascii=False)
+    except Exception:
+        pass
+    return [(eid, base, ids, dmg) for eid, base, ids, dmg, _t in merged]
+
+
+def main():
+    rows = refresh()
+    if not rows:
+        print('没有结果')
+        return 1
+    print('已写出 %d 条 -> %s' % (len(rows), OUT))
+    for eid, base, ids, dmg in sorted(rows):
+        names = [live.gear_name(g) if g else '空' for g in ids]
+        foe = str((live.DB["Enemies"][eid] or {}).get("name") or eid).split(':')[0]
+        text = ('回%d' % (-dmg)) if dmg < 0 else ('损%d' % dmg)
+        print('  %-10s %s -> %s（当前 %d）' % (foe, ' + '.join(names), text, base))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,0 +1,31 @@
+# ── 大文件 / 二进制产物（不进版本库）
+*.zip
+*.7z
+*.exe
+*.dll
+*.bin
+*.pdb
+
+# ── 临时与导出
+_eu4_work/
+.tmp/
+*.log
+
+# ── 游戏副本与快照（体积大、可重新生成）
+mota/_tools/
+mota/_backup/
+mota/_archive/backup/
+mota/_archive/experiments/
+mota/_archive/out/
+
+# ── 生成数据与缓存
+mota/panel/out/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ── 依赖
+node_modules/
+
+# ── 派生产物
+output/

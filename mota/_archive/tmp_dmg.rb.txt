@@ -1,0 +1,88 @@
+  def self.mob_dmg
+    a = $game_actors[1]
+    sig = $game_map.map_id.to_s + '/' + a.equip_id.join(',') + '/' + a.str.to_s + '/' + a.dex.to_s + '/' + a.shield.to_s + '/' + a.atkspeed.to_s
+    if @dmg_sig != sig
+      @dmg_cache = {}
+      @dmg_sig = sig
+    end
+    @dmg_cache = {} if @dmg_cache.nil?
+    force = @force_refresh
+    @force_refresh = false
+    px = $game_player.x
+    py = $game_player.y
+    events = []
+    for e in $game_map.events.values
+      next if e.nil?
+      n = e.name.to_s
+      next unless n[0, 6] == '怪物'
+      events.push([(e.x - px).abs + (e.y - py).abs, e])
+    end
+    events = events.sort_by { |x| x[0] }
+    todo = []
+    todo_ids = {}
+    if force
+      todo = events
+    else
+      k = 0
+      while k < events.size and k < 5
+        e = events[k][1]
+        todo.push(events[k])
+        todo_ids[e.name.to_s[6, 3].to_i] = true
+        k += 1
+      end
+      lazy = 0
+      for pair in events
+        eid = pair[1].name.to_s[6, 3].to_i
+        next if @dmg_cache[eid] != nil or todo_ids[eid]
+        todo.push(pair)
+        todo_ids[eid] = true
+        lazy += 1
+        break if lazy >= 2
+      end
+    end
+    for pair in todo
+      e = pair[1]
+      eid = e.name.to_s[6, 3].to_i
+      d = -1
+      w = 0
+      begin
+        pr = Enemy_property.new(eid, e.id)
+        d = pr.got_damage
+        w = pr.got_nowin
+      rescue
+        d = -1
+      end
+      ms = -1
+      mp = -1
+      em = -1
+      ea = -1
+      edf = -1
+      ehp = -1
+      tms = -1
+      begin
+        ea = pr.instance_variable_get('@ea')
+        edf = pr.instance_variable_get('@ed')
+        ehp = pr.instance_variable_get('@emaxhp')
+        tms = pr.instance_variable_get('@eatimes')
+        ea = ea[0] if ea.is_a?(Array)
+        edf = edf[0] if edf.is_a?(Array)
+        ehp = ehp[0] if ehp.is_a?(Array)
+        tms = tms[0] if tms.is_a?(Array)
+        ms = pr.instance_variable_get('@mshield')
+        mp = pr.instance_variable_get('@mphysicaldef')
+        em = pr.instance_variable_get('@emakedamage')
+        em = em[0] if em.is_a?(Array)
+      rescue
+      end
+      @dmg_cache[eid] = '{"eid":' + eid.to_s + ',"dmg":' + d.to_s + ',"nowin":' + w.to_s + ',"ms":' + (ms || -1).to_s + ',"mp":' + (mp || -1).to_s + ',"em":' + (em || -1).to_s + ',"ea":' + (ea || -1).to_s + ',"edf":' + (edf || -1).to_s + ',"ehp":' + (ehp || -1).to_s + ',"times":' + (tms || -1).to_s + '}'
+    end
+    out = []
+    seen = {}
+    for pair in events
+      eid = pair[1].name.to_s[6, 3].to_i
+      next if seen[eid]
+      seen[eid] = true
+      out.push(@dmg_cache[eid]) if @dmg_cache[eid] != nil
+    end
+    '[' + out.join(',') + ']'
+  end

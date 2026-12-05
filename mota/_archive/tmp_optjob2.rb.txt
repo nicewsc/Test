@@ -1,0 +1,88 @@
+  def self.opt_sig
+    a = $game_actors[1]
+    ar = 0
+    begin
+      ar = a.armor
+    rescue
+      ar = 0
+    end
+    $game_map.map_id.to_s + '|' + a.atk.to_s + '|' + a.def.to_s + '|' + ar.to_s + '|' + a.hp.to_s + '|' + a.maxhp.to_s + '|' + a.equip_id.join(',')
+  end
+  def self.opt_tick
+    sig = opt_sig
+    if @dm_sig != sig
+      @dm_sig = sig
+      @dmcache = {}
+    end
+    @dmcache = {} if @dmcache.nil?
+    if @job != nil
+      arr = @job[:cands][@job[:cursor]]
+      key = @job[:eid].to_s + '|' + arr.join(',')
+      d = @dmcache[key]
+      if d == nil
+        d = equip_eval($game_actors[1], @job[:eid], @job[:ev], arr, @job[:slots])
+        @dmcache[key] = d if d != -1
+      end
+      @job[:res].push([arr, d])
+      @job[:cursor] += 1
+      if @job[:cursor] >= @job[:cands].size
+        begin
+          f = File.open(IPCDIR + '/dsh_resp.txt', 'wb')
+          f.write(@job[:id] + '|ok' + 10.chr)
+          @job[:res].each do |pair|
+            f.write(pair[0].map { |g| g == nil ? 0 : g }.join(',') + '|' + pair[1].to_s + 10.chr)
+          end
+          f.close
+        rescue
+        end
+        @job = nil
+      end
+      return
+    end
+    @opt_tick = (@opt_tick || 0) + 1
+    return if (@opt_tick % 10) != 0
+    req = IPCDIR + '/dsh_req.txt'
+    return unless File.exist?(req)
+    txt = ''
+    begin
+      mt = File.mtime(req).to_i
+      return if mt == @opt_req_mt
+      @opt_req_mt = mt
+      txt = File.read(req)
+    rescue
+      return
+    end
+    parts = txt.strip.split('|')
+    return if parts.size < 5
+    id = parts[0]
+    eid = parts[2].to_i
+    slots = parts[3].to_i
+    slots = $game_variables[159] if slots <= 0
+    target = nil
+    for e in $game_map.events.values
+      next if e.nil?
+      nm = e.name.to_s
+      next unless nm[0, 6] == '怪物'
+      if nm[6, 3].to_i == eid
+        target = e
+        break
+      end
+    end
+    if target == nil
+      begin
+        f = File.open(IPCDIR + '/dsh_resp.txt', 'wb')
+        f.write(id + '|err|' + eid.to_s + 10.chr)
+        f.close
+      rescue
+      end
+      return
+    end
+    cands = []
+    parts[4].split(';').each do |one|
+      next if one.strip == ''
+      arr = one.split(',').map { |x| x.to_i }
+      cands.push(arr)
+    end
+    return if cands.size == 0
+    @job = {:id => id, :eid => eid, :ev => target, :slots => slots, :cands => cands, :cursor => 0, :res => []}
+  end

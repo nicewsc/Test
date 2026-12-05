@@ -1,0 +1,82 @@
+    # multi-hop cross-map using cached monsters
+    sw = set()
+    for x in str(st.get("switches") or "").split(","):
+        if x.strip():
+            sw.add(int(x))
+    visited_maps = {mid}
+    frontier = [(mid, pos)]
+    others = []
+    for depth in range(4):
+        nxt = []
+        for cur_map, cur_pos in frontier:
+            try:
+                dc = macro.load(cur_map)
+            except Exception:
+                continue
+            doors_c, color_c, _mc, _ic, _pc = macro.scan(dc)
+            locked_c = set(p2 for p2, c in color_c.items() if keys.get(c, 0) <= 0)
+            if cur_map == mid:
+                dist_c = dist
+            else:
+                dist_c = {cur_pos: 0}
+                q = deque([cur_pos])
+                while q:
+                    cur = q.popleft()
+                    for dx, dy in DIRS:
+                        nb = (cur[0] + dx, cur[1] + dy)
+                        if nb in dist_c or nb in locked_c:
+                            continue
+                        if not P.passable(cur_map, dc, *nb):
+                            continue
+                        dist_c[nb] = dist_c[cur] + 1
+                        q.append(nb)
+            for t in GATES:
+                if t.get("from") != cur_map or not t.get("to_at"):
+                    continue
+                need = t.get("need") or {}
+                if need.get("switches") and not set(need["switches"]) <= sw:
+                    continue
+                at = tuple(t["at"])
+                if at not in dist_c:
+                    continue
+                to = t.get("to")
+                if to in visited_maps:
+                    continue
+                visited_maps.add(to)
+                entry = tuple(t["to_at"])
+                nxt.append((to, entry))
+                cached = CACHE.get(str(to))
+                if not cached or not cached.get("mobs"):
+                    continue
+                try:
+                    d2 = macro.load(to)
+                except Exception:
+                    continue
+                doors2, color2, _m2, _i2, _p2 = macro.scan(d2)
+                locked2 = set(p2 for p2, c in color2.items() if keys.get(c, 0) <= 0)
+                dist2 = {entry: 0}
+                q = deque([entry])
+                while q:
+                    cur = q.popleft()
+                    for dx, dy in DIRS:
+                        nb = (cur[0] + dx, cur[1] + dy)
+                        if nb in dist2 or nb in locked2:
+                            continue
+                        if not P.passable(to, d2, *nb):
+                            continue
+                        dist2[nb] = dist2[cur] + 1
+                        q.append(nb)
+                mobs2 = {}
+                for x, y, eid2 in cached["mobs"]:
+                    if (x, y) in dist2:
+                        mobs2[(x, y)] = eid2
+                if not mobs2:
+                    continue
+                found2 = monster_lines(to, entry, mobs2, dist2, keys, atk, dfn, armor, miss, hp, maxhp, regen, hitrate)
+                for dist3, mpos3, eid3, dmg3 in found2:
+                    nm = str(DB["Enemies"][eid3].get("name") or eid3).split(":")[0]
+                    v, dt, ci = verdict_of(dmg3, hp, maxhp, (DB["Enemies"][eid3] or {}).get("atk"), dfn)
+                    others.append("M|图%d %s %d步|%s|%s|%d" % (to, pad(nm, 6), dist3, dt, v, ci))
+        frontier = nxt
+        if not frontier:
+            break

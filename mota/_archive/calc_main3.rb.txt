@@ -1,0 +1,142 @@
+# 计算专用实例（多怪物批量 + 缓存）
+begin
+  CALC_HOME = ENV['CALC_IO'] || 'C:/Users/wsc/Desktop/rebirth-calc-io'
+  def calc_log(msg)
+    begin
+      f = File.open(CALC_HOME + '/calc_log.txt', 'ab')
+      f.write(msg.to_s + 10.chr)
+      f.close
+    rescue
+    end
+  end
+
+  raw = File.open(CALC_HOME + '/dsh_world.bin', 'rb') { |f| f.read }
+  data = Marshal.load(raw)
+  $game_actors = data[:actors]
+  $game_party = data[:party]
+  $game_variables = data[:vars]
+  $game_switches = data[:switches]
+
+  $game_map = Game_Map.new
+  begin
+    $game_map.setup(data[:map_id] || 1)
+  rescue
+  end
+  begin
+    $game_system = Game_System.new
+    $game_temp = Game_Temp.new
+    $game_screen = Game_Screen.new
+    $game_player = Game_Player.new
+    begin
+      $game_player.moveto(0, 0)
+    rescue
+    end
+  rescue
+  end
+
+  begin
+    $data_actors ||= load_data('Data/Actors.rxdata')
+    $data_classes ||= load_data('Data/Classes.rxdata')
+    $data_skills ||= load_data('Data/Skills.rxdata')
+    $data_items ||= load_data('Data/Items.rxdata')
+    $data_weapons ||= load_data('Data/Weapons.rxdata')
+    $data_armors ||= load_data('Data/Armors.rxdata')
+    $data_enemies ||= load_data('Data/Enemies.rxdata')
+    $data_troops ||= load_data('Data/Troops.rxdata')
+    $data_states ||= load_data('Data/States.rxdata')
+    $data_animations ||= load_data('Data/Animations.rxdata')
+    $data_tilesets ||= load_data('Data/Tilesets.rxdata')
+    $data_common_events ||= load_data('Data/CommonEvents.rxdata')
+    $data_system ||= load_data('Data/System.rxdata')
+    $data_mapinfos ||= load_data('Data/MapInfos.rxdata')
+  rescue => e
+    calc_log('DATA ' + e.message.to_s)
+  end
+
+  begin
+    Monster.Load
+  rescue => e
+    calc_log('MLOAD ' + e.message.to_s)
+  end
+  begin
+    Monster.equipLoad
+  rescue => e
+    calc_log('ELOAD ' + e.message.to_s)
+  end
+  begin
+    EnemyReady.refresh
+  rescue => e
+    calc_log('EREADY ' + e.message.to_s)
+  end
+
+  cpath = CALC_HOME + '/calc_cache.txt'
+  cache = {}
+  begin
+    if File.exist?(cpath)
+      txt = File.open(cpath, 'rb') { |f| f.read }
+      txt.split(10.chr).each do |ln|
+        next if ln.strip == ''
+        idx = ln.rindex('|')
+        if idx != nil
+          cache[ln[0, idx]] = ln[(idx + 1)..-1].to_i
+        end
+      end
+    end
+  rescue => e
+    calc_log('CERR ' + e.message.to_s)
+  end
+
+  a = $game_actors[1]
+  sig = data[:map_id].to_s + '|' + a.equip_id.to_a.join(',') + '|' + a.str.to_s + '|' + a.dex.to_s + '|' + a.hp.to_s + '/' + a.maxhp.to_s
+
+  req = File.read(CALC_HOME + '/calc_req.txt').strip
+  out = []
+  hit = 0
+  total = 0
+  req.split(10.chr).each do |line|
+    next if line.strip == ''
+    parts = line.split('|')
+    next if parts.size < 3
+    eid = parts[0].to_i
+    slots = parts[2].to_i
+    slots = 6 if slots <= 0
+    parts[1].split(';').each do |one|
+      next if one.strip == ''
+      arr = one.split(',').map { |x| x.to_i }
+      arr = arr[0, slots]
+      while arr.size < slots
+        arr.push(0)
+      end
+      total += 1
+      key = sig + '|' + eid.to_s + '|' + arr.join(',')
+      if cache.key?(key)
+        d = cache[key]
+        hit += 1
+      else
+        a.equip_id = arr
+        d = -1
+        begin
+          d = Enemy_property.new(eid).got_damage
+        rescue => e
+          calc_log('ERR ' + e.message.to_s)
+        end
+        cache[key] = d
+      end
+      out.push(eid.to_s + '|' + arr.join(',') + '|' + d.to_s)
+    end
+  end
+  File.open(CALC_HOME + '/calc_resp.txt', 'wb') { |f| f.write(out.join(10.chr)) }
+  begin
+    File.open(cpath, 'wb') do |f|
+      cache.each_key { |k| f.write(k + '|' + cache[k].to_s + 10.chr) }
+    end
+  rescue
+  end
+  calc_log('OK n=' + total.to_s + ' hit=' + hit.to_s)
+rescue => e
+  begin
+    File.open(CALC_HOME + '/calc_log.txt', 'ab') { |f| f.write('FATAL ' + e.message.to_s + ' @ ' + e.backtrace.to_s + 10.chr) }
+  rescue
+  end
+end
+exit
