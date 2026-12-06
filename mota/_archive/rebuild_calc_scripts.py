@@ -2,17 +2,22 @@ import os
 import sys
 import zlib
 
-ARC = r'C:\Users\wsc\Documents\deepseek-harness\default-workspace\mota\_archive'
+# 归档目录按本文件位置推导，换设备不用改路径
+ARC = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ARC)
 import inject_state5 as m  # noqa: E402
 
-MAIN = r'C:\Users\wsc\Desktop\MagicTower\Data\Scripts.rxdata'
-CALC = r'C:\Users\wsc\Desktop\MagicTower\helper\calc\Data\Scripts.rxdata'
+# 主游戏 / 计算副本目录：环境变量优先，默认值与 inject_state5.GAME 一致
+GAME = os.environ.get('DSH_GAME_DIR') or m.GAME
+CALC_DIR = os.environ.get('DSH_CALC_DIR') or os.path.join(GAME, 'helper', 'calc')
+MAIN = os.path.join(GAME, 'Data', 'Scripts.rxdata')
+CALC = os.path.join(CALC_DIR, 'Data', 'Scripts.rxdata')
 SRC = os.path.join(ARC, 'calc_server2.rb.txt')
 
 # 用主游戏（未修改）的数据做底
 _, obj = m.load_raw(MAIN)
-obj = [e for e in obj if e[1] != b'CALC']
+# 计算副本里不要状态导出脚本（99990001）和旧的 CALC 脚本（99990002）
+obj = [e for e in obj if e[1] != b'CALC' and e[0] not in (99990001, 99990002)]
 
 # 计算副本：让「亡灵协同」层数使用快照值，而不是按副本地图重算
 _PAT_A = '$game_variables[163]+=1'

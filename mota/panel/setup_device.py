@@ -12,9 +12,30 @@
 
 import json
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _write_bat(path, lines):
+    """按 GBK 写 bat；某行有 GBK 编不了的字符就报错中止，不静默写成 ?。"""
+    data = []
+    for no, line in enumerate(lines, 1):
+        try:
+            data.append(line.encode('gbk'))
+        except UnicodeEncodeError as exc:
+            bad = line[exc.start:exc.end]
+            # 控制台本身也可能不是 UTF-8：报错信息只打 ASCII 转义，避免再抛一次
+            safe = line.encode('gbk', 'backslashreplace').decode('gbk')
+            print('ERROR: bat 第 %d 行含 GBK 无法编码的字符：%s' % (no, ascii(bad)))
+            print('       %s' % safe.rstrip('\r\n'))
+            print('请把路径改成纯中文/ASCII（避开 GBK 以外的字符）后重试。')
+            return False
+    with open(path, 'wb') as f:
+        for row in data:
+            f.write(row)
+    return True
 
 
 def main():
@@ -30,13 +51,28 @@ def main():
     calc_dir = os.path.join(game, 'helper', 'calc')
     os.makedirs(io_dir, exist_ok=True)
 
-    cfg = {
+    new_cfg = {
         'game_dir': game,
         'io_dir': io_dir,
         'calc_dir': calc_dir,
         'data_dir': io_dir,
     }
-    with open(os.path.join(HERE, 'config.json'), 'w', encoding='utf-8') as f:
+    cfg_path = os.path.join(HERE, 'config.json')
+    if os.path.exists(cfg_path):
+        # 已有配置只更新这四个键，其它手改的键原样保留；写之前先备份
+        try:
+            with open(cfg_path, encoding='utf-8') as f:
+                cfg = json.load(f)
+            if not isinstance(cfg, dict):
+                raise ValueError('顶层不是 JSON 对象')
+        except Exception as exc:
+            print('读取已有 config.json 失败，未改动原文件：%s' % exc)
+            return 1
+        shutil.copy2(cfg_path, cfg_path + '.bak')
+        cfg.update(new_cfg)
+    else:
+        cfg = new_cfg
+    with open(cfg_path, 'w', encoding='utf-8') as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     print('已写配置：', cfg)
 
@@ -54,23 +90,33 @@ def main():
     print('重建计算实例…')
     deploy.build_calc(game)
 
-    pyw = sys.executable.replace('python.exe', 'pythonw.exe')
+    pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+    if not os.path.exists(pyw):
+        pyw = sys.executable
     bat = os.path.join(game, '启动面板.bat')
-    with open(bat, 'w', encoding='gbk', errors='replace') as f:
-        f.write('@echo off\r\n')
-        f.write('set DSH_GAME_DIR=%s\r\n' % game)
-        f.write('set DSH_IO_DIR=%s\r\n' % io_dir)
-        f.write('set DSH_CALC_DIR=%s\r\n' % calc_dir)
-        f.write('cd /d "%s"\r\n' % HERE)
-        f.write('start "" "%s" "%s"\r\n' % (pyw, os.path.join(HERE, 'helper_host.py')))
+    lines = ['@echo off\r\n']
+    for name, val in (('DSH_GAME_DIR', game), ('DSH_IO_DIR', io_dir),
+                      ('DSH_CALC_DIR', calc_dir)):
+        # set "VAR=值" 的引号形式能挡住 & 等特殊字符；% 仍会被 cmd 展开，先写成 %%
+        lines.append('set "%s=%s"\r\n' % (name, val.replace('%', '%%')))
+    lines.append('cd /d "%s"\r\n' % HERE.replace('%', '%%'))
+    lines.append('start "" "%s" "%s"\r\n'
+                 % (pyw.replace('%', '%%'),
+                    os.path.join(HERE, 'helper_host.py').replace('%', '%%')))
+    if not _write_bat(bat, lines):
+        return 1
     print('已生成启动脚本：', bat)
 
     bat2 = os.path.join(game, '导出数据.bat')
-    with open(bat2, 'w', encoding='gbk', errors='replace') as f:
-        f.write('@echo off\r\n')
-        f.write('cd /d "%s"\r\n' % HERE)
-        f.write('"%s" export_data.py --to "%%~dp0mota-export"\r\n' % sys.executable)
-        f.write('pause\r\n')
+    lines2 = [
+        '@echo off\r\n',
+        'cd /d "%s"\r\n' % HERE.replace('%', '%%'),
+        '"%s" export_data.py --to "%%~dp0mota-export"\r\n'
+        % sys.executable.replace('%', '%%'),
+        'pause\r\n',
+    ]
+    if not _write_bat(bat2, lines2):
+        return 1
     print('已生成导出脚本：', bat2)
 
     print('')

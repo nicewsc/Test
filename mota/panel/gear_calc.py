@@ -1162,12 +1162,23 @@ def _three_phase(st, events, cur, slots, quiet=True):
         _max_slot = int(os.environ.get('DSH_SKILL_SLOTS', '12'))
     except ValueError:
         _max_slot = 2
+    # 同一技能摆在不同槽位伤害不同，且因怪而异（实测 eid 191 的 k5 是 k0 的 2.5 倍），
+    # 所以要真正按槽位逐个试；按槽位优先排列（先 0 后 1…），技能多时靠上限截断。
+    _MAX_SLOT_TAGS = 48
     _placed = set(int(x) for x in (st.get('combo') or []) if x)
-    for sid in skills:
-        if sid in _placed:
-            continue
-        for slot in range(min(_max_slot, 12)):
-            slot_tags.append('k0_%d' % sid)
+    # 计算端把 combo 固定补到 10 格，slot>=10 的标签会被静默忽略（等于没放技能），
+    # 所以这里也要按 10 封顶，避免高槽状态下拿到错误的「没技能」伤害。
+    for slot in range(min(_max_slot, slots, 10)):
+        for sid in skills:
+            if sid in _placed:
+                continue
+            tag = 'k%d_%d' % (slot, sid)
+            if tag in slot_tags:
+                continue
+            if len(slot_tags) >= _MAX_SLOT_TAGS:
+                break
+            slot_tags.append(tag)
+        if len(slot_tags) >= _MAX_SLOT_TAGS:
             break
 
     def combos_for(eid, evid):

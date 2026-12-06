@@ -1816,7 +1816,10 @@ def main():
     body = CODE.replace('BUILD_TAG', build)
     if not os.path.exists(BACKUP):
         open(BACKUP, "wb").write(open(SCRIPTS, "rb").read())
-    _, obj = load_raw(BACKUP)
+    # 以当前脚本为底：.bak 是最初的一次性原件，从它重建会把之后的改动全部盖掉
+    # （本机 .bak 还是 2026-07-12 的原版），只有当前文件缺失时才退回 .bak
+    base = SCRIPTS if os.path.exists(SCRIPTS) else BACKUP
+    _, obj = load_raw(base)
     conflict = [e for e in obj if e[0] == NEW_ID and e[1] != b"DSH State Export"]
     if conflict:
         names = []
