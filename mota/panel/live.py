@@ -1506,6 +1506,19 @@ def analyse(st):
         except OSError:
             pass
         bg = None if not SHOW_BEST else (gear_file_line(st, eid, dmg, _ev) or bestgear_line(st, eid, dmg))
+        # 光环怪的「当前伤害」来自地图红字（含光环），而「最优」是模型值（不含光环），
+        # 两者相减没有意义，会把差值放大成好几千 → 不显示差值，并在标签上注明
+        _aura = bool(sk) and any(t == '光环' for (_n, t) in sk)
+        if bg and _aura and eid in exact:
+            try:
+                _b = list(bg)
+                if len(_b) >= 4:
+                    _b[3] = ''
+                if '未含光环' not in str(_b[1]):
+                    _b[1] = str(_b[1]) + '（未含光环）'
+                bg = tuple(_b)
+            except Exception:
+                pass
         if bg:
             lines.append("G|%d|%s|%s|%s|%d" % (bg[0], bg[1], bg[2], bg[3], bg[4]))
             if len(bg) > 5 and bg[5]:
