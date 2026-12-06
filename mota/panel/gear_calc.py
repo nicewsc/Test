@@ -24,9 +24,9 @@ MAX_ROUNDS = 400
 
 # 最近多少只怪做完整求值（面板显示与计算枚举都受它限制）
 try:
-    NEAR_MAX = max(1, int(os.environ.get('DSH_NEAR') or 5))
+    NEAR_MAX = max(1, int(os.environ.get('DSH_NEAR') or 3))
 except (TypeError, ValueError):
-    NEAR_MAX = 5
+    NEAR_MAX = 3
 
 
 LOCK = os.path.join(IO, 'calc.lock')
