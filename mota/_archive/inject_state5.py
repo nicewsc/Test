@@ -179,9 +179,11 @@ module DshState
       write_hunt
     rescue
     end
-    # 直接复用地图红字的数据（$event_enemy），与显示完全同源
+    # 地图红字本体在 $event_damage（由「伤害显示」脚本写入，含光环/猎手）；
+    # $event_enemy 是另一份不含光环的缓存，两者会差很多（例：石像鬼 48412 vs 25282）。
+    # 所以先用 $event_enemy 取 nowin/耗蓝，再用 $event_damage 覆盖伤害值。
     begin
-      out = []
+      rows = {}
       $event_enemy.each_key do |_id|
         _e = $event_enemy[_id]
         next if _e == nil
@@ -190,8 +192,27 @@ module DshState
         _nm = _ev.name.to_s
         next unless _nm[0, 6] == '怪物'
         _eid = _nm[6, 3].to_i
-        out.push(_eid.to_s + '|' + (_e.got_nowin.to_i).to_s + '|' + (_e.got_spcost.to_i).to_s + '|' + (_e.got_damage.to_i).to_s)
+        rows[_eid] = [_e.got_nowin.to_i, _e.got_spcost.to_i, _e.got_damage.to_i]
       end
+      begin
+        if defined?($event_damage) && $event_damage != nil
+          $event_damage.each_key do |_id|
+            _d = $event_damage[_id]
+            next if _d == nil
+            _ev = $game_map.events[_id]
+            next if _ev == nil
+            _nm = _ev.name.to_s
+            next unless _nm[0, 6] == '怪物'
+            _eid = _nm[6, 3].to_i
+            _r = rows[_eid] || [0, 0, 0]
+            _r[2] = _d.to_i
+            rows[_eid] = _r
+          end
+        end
+      rescue
+      end
+      out = []
+      rows.each_key { |_k| _v = rows[_k]; out.push(_k.to_s + '|' + _v[0].to_s + '|' + _v[1].to_s + '|' + _v[2].to_s) }
       if out.size > 0
         begin
           File.open('helper/io/dsh_mobcur.txt', 'wb') { |f| f.write(out.join(10.chr)) }
