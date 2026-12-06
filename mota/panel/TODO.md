@@ -38,6 +38,24 @@
   重启后台需手动 Stop-Process 再起 helper_host；否则会继续跑旧代码
 · ⚠️ 已知：缓存命中时不再重写 dsh_gear.txt，改为 os.utime 刷新 mtime（verify/live 自愈靠它判断）
 · ⚠️ 待实测：距离阈值类光环（退化/猎手参战）跨阈值而 hunt 文件字节不变时，旧裁决可能被复用
+
+· ✅ 修复 A 阶段裸攻防否决：有破防/固伤/已装备主动技能时 per×2、上限放宽到 2×MAX_ROUNDS
+  复检抓到首版用 st['skills']（已学会列表，永远非空）等于无条件放宽，已改成 armorbreak/skilldam/combo
+· ✅ helper_host 退出时调用 stop_calc()，helper\calc\Game.exe 不再残留后台
+· ✅ gear_watch 防抖 / refresh / cross_exact 前后各 beat()，避免 watchdog 误杀（阈值 120 → 300 秒）
+· ✅ live.read_state 失败重试 0.1s 并回退上次成功状态；st 为 None 时不覆盖已有 dsh_next.txt
+· ✅ overlay.read_lines 读失败返回 None，_tick 保留上一帧不再整窗空白
+· ✅ cmd.py 与令牌文件改为 .tmp + os.replace 原子写；os.replace 失败重试 6 次（游戏侧可能正持有文件）
+· ✅ 技能耗蓝缓存升 v2 前缀（"v2|<level>|<maxsp>"），旧 {"229":0,...} 整体失效强制重测
+  真机第一次没生效：ensure_skill_costs 先判蓝量、后校验版本，低蓝时直接早退，v2 逻辑根本走不到
+  已把「版本/上下文校验」提到最前面，蓝量门槛保留在后面
+  实测：_probe_skill_sp 对 229 返回 30、226/227 返回 0（后两个是被动技能）
+· ⚠️ 已知限制：蓝量 < maxsp*0.5 时本轮不测耗蓝（防止技能没放出来被误测成 0），
+  此时 active_skills 的蓝量过滤不生效；蓝量恢复后下一次刷新会补测
+· ✅ gear_bases 加 120 秒时效；保留已有 nowin/sp，判负的怪不再被抹成普通伤害
+· ✅ overlay --off 提到抢互斥体之前：先 TerminateProcess 结束窗口再删 pid，窗口能真的关掉
+· ✅ read_state 返回深拷贝，调用方修改不再污染失败回退缓存（从未读到过仍返回 None）
+· ✅ watchdog 阈值 120 → 300 秒（一轮刷新 20~50s，三阶段单阶段上限 180s）
 ```
 
 ---
@@ -97,17 +115,16 @@
 ```
 ⬜ 技能槽真搜索：gear_calc.py:1059 标签恒为 k0_<id>，range(slots) 后立刻 break
    → 技能放到 2~6 槽的收益从没被搜过；改成 k<slot>_<id>
-⬜ A 阶段别再裸攻防否决：gear_calc.py:482 per = atk - epdef
-   破防 / 固伤 / 只有技能能打过的组合在模拟前就被丢掉
-⬜ 重新启用「按蓝量过滤技能」：耗蓝已修好（k0_229 实测 30，之前恒为空串当 0）
-⬜ helper_host 退出不停计算器：helper_host.py:298 finally 只停子进程
-   → helper\calc\Game.exe 会留在后台
-⬜ gear_watch 长计算不喂心跳：gear_watch.py:139（刷新 25 秒期间不 beat，
-   watchdog 120 秒阈值有可能把进程杀掉）
-⬜ 状态文件读失败会清空面板：live.py:105（json 失败写「等待游戏状态...」盖掉好结果）
-⬜ 命令通道非原子写：cmd.py:22（游戏可能读到半行，成功提示早于执行）
-⬜ 半行渲染与旧值覆盖：overlay.py:47（读到半截 M/G 行仍渲染）、
-   live.py:1363（gear_bases 无时效检查，nowin 被强写成 0）
+   先做实验：同一技能放槽 1 与槽 3 各算一次，伤害相同则本项可关闭
+✅ A 阶段别再裸攻防否决：有破防/技能时 per×2、上限 2×MAX_ROUNDS（无破防行为不变）
+✅ 按蓝量过滤技能：耗蓝缓存升 v2 后旧的 0 值会整体失效重测（重测需游戏在跑）
+✅ helper_host 退出时 stop_calc()，计算器不再残留后台
+✅ gear_watch 防抖/refresh/cross_exact 前后各 beat()，watchdog 阈值同时放宽到 300 秒
+✅ 状态文件读失败：read_state 重试一次并回退上次成功状态，且返回深拷贝；st=None 不覆盖面板
+✅ 命令通道与令牌文件改原子写（.tmp + os.replace，替换失败重试 6 次）
+✅ 旧值覆盖：gear_bases 加 120 秒时效，保留已有 nowin/sp（判负不再被抹成普通伤害）
+✅ 半行渲染：overlay 读失败保留上一帧；live.py 已原子写，不再需要丢末行处理
+✅ overlay --off 挪到抢互斥体之前，按 pid 结束进程（原来永远走不到）
 ```
 
 ### P1 · 便携与部署（换设备前必须解决）

@@ -35,7 +35,10 @@ def main():
         age = time.time() - os.path.getmtime(WATCH_BEAT)
     except OSError:
         age = 999
-    if age > 120:
+    # 120 秒太紧：一次完整刷新要 20~50 秒，冷启动 / 跨图更久
+    # （_three_phase 的 _phase_deadline 就有 180 秒），会把正在算的 gear_watch 误杀。
+    # 放宽到 300 秒，仍保留上限，不至于让卡死进程一直占着。
+    if age > 300:
         ps("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
            "Where-Object { $_.CommandLine -match 'gear_watch' } | "
            "Stop-Process -Force -ErrorAction SilentlyContinue")

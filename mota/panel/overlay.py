@@ -7,6 +7,7 @@
 
 import json
 import os
+import signal
 import sys
 import time
 
@@ -43,11 +44,12 @@ VERDICT_COLORS = {
 
 
 def read_lines():
+    """读面板文本；读失败返回 None（上层保留上一帧，避免整窗变空白）。"""
     try:
         with open(NEXT, encoding='utf-8', errors='replace') as f:
             return [ln.rstrip('\n') for ln in f]
     except OSError:
-        return []
+        return None
 
 
 class Overlay:
@@ -159,6 +161,10 @@ class Overlay:
 
     def _tick(self):
         lines = read_lines()
+        if lines is None:
+            # 读失败保留上一帧；live.py 是 .tmp + os.replace 原子写，正常不会读到半行
+            self.root.after(400, self._tick)
+            return
         sig = '\n'.join(lines)
         if sig != self.last:
             self.last = sig
@@ -179,18 +185,39 @@ def _single_instance():
         return True
 
 
+def _kill_existing():
+    """--off：结束已运行的窗口；pid 失效或没有权限时静默跳过。"""
+    try:
+        with open(PID, encoding='ascii') as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return
+    if pid <= 0:
+        return
+    try:
+        # Windows 上 os.kill(pid, SIGTERM) 等价 TerminateProcess
+        os.kill(pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    except OSError:
+        pass
+
+
 def main():
+    if '--off' in sys.argv:
+        # --off 必须在抢互斥体之前处理：已有实例时抢不到互斥体会直接 return，
+        # 后面的 --off 分支永远走不到，也就关不掉窗口
+        _kill_existing()
+        try:
+            os.remove(PID)
+        except OSError:
+            pass
+        return 0
     if tk is None:
         print('缺少 tkinter')
         return 1
     _mutex = _single_instance()
     if _mutex is None:
-        return 0
-    if '--off' in sys.argv:
-        try:
-            os.remove(PID)
-        except OSError:
-            pass
         return 0
     root = tk.Tk()
     Overlay(root)

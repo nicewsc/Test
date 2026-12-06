@@ -296,6 +296,11 @@ def main():
         pass
     finally:
         stop_children(procs)
+        # 计算器不归 procs 管，关掉 host 后必须单独停，否则 helper\calc\Game.exe 会残留后台
+        try:
+            stop_calc()
+        except Exception:
+            pass
         release()
     return 0
 

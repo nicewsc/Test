@@ -138,6 +138,9 @@ def main():
                 _nomob_cool = (
                     sig == last_nomob_sig and time.time() < last_nomob_until)
                 if sig and sig != last_sig and not _nomob_cool:
+                    # 防抖、refresh、cross_exact 都可能耗时数十秒，前后各喂一次心跳，
+                    # 避免 watchdog 因 watch_beat.txt 超过 300 秒而杀掉本进程
+                    beat()
                     # 防抖：等状态稳定 1.2 秒再算，避免连续换装触发多次计算
                     _stable_sig = sig
                     _stable_at = time.time()
@@ -152,23 +155,28 @@ def main():
                             continue
                         if time.time() - _stable_at >= 1.2:
                             break
+                    beat()
                     st2 = live.read_state()
                     if signature(st2) != _stable_sig:
                         continue
                     sig = _stable_sig
                     log('refresh start map=%s' % st.get('map'))
+                    beat()
                     try:
                         rows = gear_calc.refresh(quiet=True)
                         log('refresh done rows=%d' % len(rows or []))
                     except Exception as exc:
                         log('refresh error: %s' % exc)
                         rows = []
+                    beat()
                     last_run = time.time()
                     try:
                         import cross_exact
                         mid_now = st.get('map')
                         if mid_now != globals().get('_last_cross_map') or time.time() - globals().get('_last_cross_at', 0) > 120:
+                            beat()
                             cross_exact.main()
+                            beat()
                             globals()['_last_cross_map'] = mid_now
                             globals()['_last_cross_at'] = time.time()
                     except Exception:

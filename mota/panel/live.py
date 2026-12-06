@@ -1,4 +1,5 @@
 """Combat advisor: reachable monsters on current and adjacent maps."""
+import copy
 import json
 import os
 import sys
@@ -93,18 +94,35 @@ def ensure_cmd_token():
             if tok:
                 return tok
         tok = '%032x' % int.from_bytes(os.urandom(16), 'big')
-        with open(path, 'w', encoding='ascii') as f:
+        # 原子写：先写临时文件再替换，避免游戏侧读到半截令牌
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='ascii') as f:
             f.write(tok)
+        os.replace(tmp, path)
         return tok
     except OSError:
         return ''
 
 
+_LAST_STATE = None
+
+
 def read_state():
-    try:
-        return json.load(open(STATE, encoding="utf-8"))
-    except Exception:
-        return None
+    """读取游戏状态；失败重试一次，仍失败则返回上次成功读到的状态。
+
+    只有从未成功读到过才返回 None（首次启动），避免瞬时读失败清空面板。
+    返回深拷贝：状态只有几 KB，避免调用方修改污染模块级缓存。
+    """
+    global _LAST_STATE
+    for _i in range(2):
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                _LAST_STATE = json.load(f)
+            return copy.deepcopy(_LAST_STATE)
+        except Exception:
+            if _i == 0:
+                time.sleep(0.1)
+    return copy.deepcopy(_LAST_STATE)
 
 
 def dwidth(s):
@@ -1009,6 +1027,9 @@ def gear_bases():
     out = {}
     path = os.path.join(IO, 'dsh_gear.txt')
     try:
+        # 与 gear_file_line 一致：超过 120 秒没刷新就当过期，返回空（缓存命中时靠 os.utime 刷新 mtime）
+        if time.time() - os.path.getmtime(path) > 120:
+            return {}
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
                 parts = line.strip().split('|')
@@ -1363,7 +1384,9 @@ def analyse(st):
     try:
         for _eid, _base in gear_bases().items():
             if _base is not None and _base != -1:
-                exact[_eid] = (_base, 0, 0)
+                # 保留已有的 nowin/sp：dsh_gear.txt 只有伤害，别把已判负（nowin=1/2）抹成 0
+                _prev = exact.get(_eid)
+                exact[_eid] = (_base, _prev[1] if _prev else 0, _prev[2] if _prev else 0)
     except Exception:
         pass
     try:
@@ -1732,12 +1755,21 @@ def main():
         st = read_state()
         lines = analyse(st) if st else ["H|等待游戏状态..."]
         text = "\n".join(lines)
+        # st 为 None 只可能是从未成功读到过状态：首次启动仍写占位提示；
+        # 已有上一帧内容时保留，避免 overlay 瞬间变空白
+        _skip_write = False
+        if st is None:
+            try:
+                _skip_write = os.path.getsize(NEXT) > 0
+            except OSError:
+                _skip_write = False
         try:
-            # 原子写：overlay 每 400ms 读该文件，避免读到半截行
-            _tmp = NEXT + ".tmp"
-            with open(_tmp, "w", encoding="utf-8", newline="") as _nf:
-                _nf.write(text)
-            os.replace(_tmp, NEXT)
+            if not _skip_write:
+                # 原子写：overlay 每 400ms 读该文件，避免读到半截行
+                _tmp = NEXT + ".tmp"
+                with open(_tmp, "w", encoding="utf-8", newline="") as _nf:
+                    _nf.write(text)
+                os.replace(_tmp, NEXT)
         except Exception:
             pass
         try:

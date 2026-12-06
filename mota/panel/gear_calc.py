@@ -469,6 +469,31 @@ def _enemy_stats(eid):
     return (int(row.get("atk") or 0), int(row.get("pdef") or 0), int(row.get("maxhp") or 1))
 
 
+# 破防（armorbreak）、固伤、主动技能会让裸攻防的回合数严重高估：
+# 实际几回合打完的组合，按「面板攻击 - 怪物防御」可能算成几十上百回合，
+# 于是模拟前就被 rounds > max_rounds 丢掉，连带丢掉真正的最优解。
+# 只对确有破防/技能的状态保守放大 per（缩小回合数），并放宽上限；
+# 不取消上限，避免 400+ 回合的慢模拟拖垮刷新。
+PIERCE_PER_SCALE = 2.0
+
+
+def _pierce_or_skill(st):
+    """状态里是否有破防、固伤或已装备的主动技能（有则裸攻防回合数不可全信）。
+
+    注意：不能用 st['skills'] —— 那是「已学会」的技能列表，几乎永远非空，
+    拿它判断等于无条件放宽，会把 400+ 回合的长战送进模拟拖到超时。
+    这里只看破防、固伤、以及 combo 里真正装备上的技能。
+    """
+    try:
+        if float(st.get('armorbreak') or 0) > 0:
+            return True
+        if float(st.get('skilldam') or 0) > 0:
+            return True
+    except (TypeError, ValueError):
+        pass
+    return any(x for x in (st.get('combo') or []))
+
+
 def _combo_ok(st, eid, arr, cur, max_rounds=MAX_ROUNDS):
     """过滤掉「双方都打不出伤害」和「超长战斗」的组合。"""
     try:
@@ -484,8 +509,12 @@ def _combo_ok(st, eid, arr, cur, max_rounds=MAX_ROUNDS):
         return False          # 双方都打不动 → 死循环
     if per <= 0:
         return True           # 只是打不动，怪物能打你，有限回合
+    _limit = max_rounds
+    if _pierce_or_skill(st):
+        per = int(per * PIERCE_PER_SCALE)
+        _limit = max_rounds * 2
     rounds = (ehp + per - 1) // per
-    if rounds > max_rounds:
+    if rounds > _limit:
         return False
     return True
 
@@ -794,25 +823,26 @@ def _probe_skill_sp(st, events, cur, slots, sid, timeout=8.0):
 
 def ensure_skill_costs(st, events, cur, slots):
     costs = _load_costs()
-    # 蓝量太低时技能会被游戏跳过，测不出真实耗蓝 → 不更新，沿用旧值
+    # 版本/上下文校验必须放在最前面：旧版本（耗蓝列恒为空时）实测出来的 0
+    # 只要还留在文件里，蓝量不足时就永远走不到重测，0 会一直生效。
+    try:
+        ctx = 'v2|%s|%s' % (int(float(st.get('level') or 0)), int(float(st.get('maxsp') or 0)))
+    except (TypeError, ValueError):
+        ctx = 'v2|0|0'
+    if costs.get('__ctx__') != ctx:
+        for k in list(costs):
+            if k != '__ctx__':
+                del costs[k]
+        costs['__ctx__'] = ctx
+        _save_costs(costs)
+    # 蓝量太低时技能会被游戏跳过，测不出真实耗蓝 → 本轮不测，沿用已有值
     try:
         _mp = float(st.get('sp') or 0)
         _maxmp = float(st.get('maxsp') or 0)
     except (TypeError, ValueError):
         _mp, _maxmp = 0.0, 0.0
     if _maxmp > 0 and _mp < _maxmp * 0.5:
-        for k in [k for k, v in costs.items() if k != '__ctx__' and not v]:
-            del costs[k]
         return costs
-    try:
-        ctx = '%s|%s' % (int(float(st.get('level') or 0)), int(float(st.get('maxsp') or 0)))
-    except (TypeError, ValueError):
-        ctx = ''
-    if costs.get('__ctx__') != ctx:
-        for k in list(costs):
-            if k != '__ctx__':
-                del costs[k]
-        costs['__ctx__'] = ctx
     changed = False
     for sid in (st.get('skills') or []):
         sid = int(sid)
