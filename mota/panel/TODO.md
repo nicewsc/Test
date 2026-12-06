@@ -61,6 +61,12 @@
 · ✅ 修复组合爆炸截断顺序：当前 → 未知权重试穿 → 缓存种子及单格邻域 → 全部单格替换 → 加权前 200，去重保序后取 200（试穿与种子不再被切掉）
 · ✅ build_combos 额外返回过滤后的 items；G 阶段改用该池（章节池 / 流派禁用 / 动态裁剪已生效，cur 里的装备仍保留）
 · ✅ 修复 E/F 阶段 near.json 解析：dict 校验 pos/map 后取 eids、list 保持兼容，与 _near_eids 同口径（不再恒定退回曼哈顿）
+
+· ✅ dsh_gear.txt 固定 6 列（eid|base|ids|dmg|tag|evid）：同一张图同一种怪的多个刷新点不再串值
+  三处写入点（_three_phase / 快速路径 / 回退路径）统一补 evid；tag 为空也占位，旧 4/5 列文件仍可读
+· ✅ helper_host 锁改 O_EXCL 原子抢锁；旧锁只有主人已退出才清理，release 只删自己 pid 的锁
+· ✅ helper_host 孤儿进程校验：映像须为 pythonw.exe 且命令行含 live.py / gear_watch.py / overlay.py
+· ✅ helper_host stop_children 后等最多 3 秒；启动只补不存活的子进程（关 overlay 不再重启 live/gear_watch）
 ```
 
 ---
@@ -147,6 +153,13 @@
 
 · ✅ 游戏内求值接受负数（回血）：新增 _eval_ok(v)（排除 -1 失败码 / >=1e8 / <=-1e8），
   _emit_current 两处与 _ig7 裁决路径统一用它；回血配置不再被显示成承伤
+· ✅ dsh_gear.txt 固定 6 列（eid|base|ids|dmg|tag|evid），tag 为空也占位；
+  live 侧原本就预留了「第 6 列 = 事件 id」的比对，现在真正生效
+  实测：evid 匹配 → 正常推荐；不匹配 → 显示「仅近处计算」，不再把两只同种怪串成一行
+· ✅ helper_host 抢锁改为 os.O_CREAT|O_EXCL，release 只在锁内容是自己 pid 时删除；
+  实测第二个 host 输出「another host running, exit」
+· ✅ helper_host 杀子进程前校验映像名与命令行（NtQueryInformationProcess 取命令行），
+  stop_children 后最多等 3 秒，且只补「已死掉」的子进程，不再全杀全起
 · ✅ 组合爆炸时先按优先级拼接再截断：当前 → 未知权重装备试穿 → 缓存种子及单格邻域 →
   全部单格替换 → 加权前 200（原来按追加顺序切，后两类永远进不去）
 · ✅ build_combos 额外返回过滤后的 items，G 阶段复用（不再用全背包绕过章节池与流派过滤）

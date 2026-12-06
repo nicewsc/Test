@@ -1763,9 +1763,12 @@ def _three_phase(st, events, cur, slots, quiet=True):
         rows = _rows7
     except Exception:
         pass
-    _atomic_write(OUT, '\n'.join('%d|%d|%s|%d%s' % (e, b, ','.join(str(x) for x in i2), d2,
-                                                    ('|' + t2) if t2 else '')
-                                  for e, b, i2, d2, t2 in rows))
+    # 第 6 列写事件 id：同一张图同一种怪的多个刷新点（evid 不同）共用 eid，
+    # 面板按「怪物 + 事件」匹配才不会串值；tag 为空也占一列，固定 6 列。
+    _evid_map = dict(events)
+    _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d' % (
+        e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0))
+        for e, b, i2, d2, t2 in rows))
     # 充能建议：带「充能」的装备，保留技能标签，分别试开/关
     try:
         _evd = dict(monster_events(st))
@@ -1984,9 +1987,11 @@ def _refresh_locked(quiet=False):
                     rows.append((_eid, _prev[0], _prev[1], _prev[2], _prev[3]))
                 else:
                     rows.append((_eid, _qd, _ids, _dmg, _tag))
-            _atomic_write(OUT, '\n'.join('%d|%d|%s|%d%s' % (e, b, ','.join(str(x) for x in i2), d2,
-                                                            ('|' + t2) if t2 else '')
-                                          for e, b, i2, d2, t2 in rows))
+            # 与 _three_phase 同样固定 6 列：eid|base|ids|dmg|tag|evid
+            _evid_map = dict(events)
+            _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d' % (
+                e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0))
+                for e, b, i2, d2, t2 in rows))
             return [(e, b, i2, d2) for e, b, i2, d2, _t in rows]
 
     try:
@@ -2134,10 +2139,12 @@ def _refresh_locked(quiet=False):
                 ids, dmg = cur, a[1]
         merged.append((eid, base, ids, dmg, tag))
 
+    # 固定 6 列：eid|base|ids|dmg|tag|evid（tag 为空占位，evid 供面板区分刷新点）
+    _evid_map = dict(events)
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write('\n'.join('%d|%d|%s|%d%s' % (eid, base, ','.join(str(x) for x in ids), dmg,
-                                             ('|' + tag) if tag else '')
-                          for eid, base, ids, dmg, tag in merged))
+        f.write('\n'.join('%d|%d|%s|%d|%s|%d' % (
+            eid, base, ','.join(str(x) for x in ids), dmg, tag or '', _evid_map.get(eid, 0))
+            for eid, base, ids, dmg, tag in merged))
 
     # 历史推荐（跨图复用同 id）
     try:
