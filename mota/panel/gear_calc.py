@@ -1,4 +1,4 @@
-"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
+﻿"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
 
 import json
 import os
@@ -336,13 +336,38 @@ def cached_seed_combos(st, slots, limit=10):
     return [list(k) for _d, k in best.values()][:limit]
 
 
+_DUP_CACHE = {'mtime': None, 'ids': None}
+
+
+def _dup_whitelist():
+    """允许重复装备的 id 集合，来自 panel/allow_dup_items.json；按 mtime 热加载。"""
+    path = os.path.join(HERE, 'allow_dup_items.json')
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return {8, 84}
+    if _DUP_CACHE['mtime'] == mt and _DUP_CACHE['ids'] is not None:
+        return _DUP_CACHE['ids']
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        ids = set(int(x) for x in (d.get('ids') or []))
+    except Exception:
+        ids = {8, 84}
+    _DUP_CACHE['mtime'] = mt
+    _DUP_CACHE['ids'] = ids
+    return ids
+
+
 def _allowed_dups(st):
     """每件装备最多能穿几件。
 
-    游戏允许同名装备占多格（只要背包里有对应数量），所以不能一律禁止重复。
-    但只有「当前正穿着 ≥2 件」的，才能确定确实拥有多件，才对它放开重复。
+    游戏允许同名装备占多格（只要背包里有对应数量），但这种情况很少，
+    所以只对白名单里的装备放开，而且必须「当前正穿着 ≥2 件」——
+    这是唯一能确定玩家确实拥有多件的情形。
     例：加速手套(8) 现在穿了两件 → 候选里可以出现两个 8。
     """
+    wl = _dup_whitelist()
     cnt = {}
     for g in (st.get('equips') or []):
         try:
@@ -351,7 +376,7 @@ def _allowed_dups(st):
             continue
         if g:
             cnt[g] = cnt.get(g, 0) + 1
-    return {g: n for g, n in cnt.items() if n >= 2}
+    return {g: n for g, n in cnt.items() if n >= 2 and g in wl}
 
 
 def dup_ok(arr, allow):
