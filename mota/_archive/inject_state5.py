@@ -11,9 +11,10 @@ SCRIPTS = os.path.join(GAME, "Data", "Scripts.rxdata")
 BACKUP = SCRIPTS + ".bak"
 NEW_ID = 99990001
 
-CODE = '''# 帧率实验：RMXP 默认 40，这里提高到 60（改回 40 即还原）
+CODE = '''# 帧率保持 RMXP 默认 40：提到 60 会让 CPU 涨 ~50%，
+# 且 sleep 出来的帧间隔与桌面合成器对不齐，体感反而更卡（2026-12-06 实测后改回）
 begin
-  Graphics.frame_rate = 60
+  Graphics.frame_rate = 40
 rescue
 end
 module DshState
@@ -1495,7 +1496,7 @@ module DshState
       DshState.opt_tick
     rescue
     end
-    if (@dsh_frame % 30) == 0
+    if (@dsh_frame % 60) == 0
       begin
         dump_world
       rescue
@@ -1520,7 +1521,7 @@ module DshState
       @force_refresh = true if Kboard.trigger?(0x55) or Kboard.trigger?(0x74) or Kboard.trigger?(0x75) or Kboard.trigger?(0x76)
     end
     @tick = (@tick || 0) + 1
-    return if (@tick % 15) != 0
+    return if (@tick % 30) != 0
     return if $game_map.nil? or $game_player.nil?
     begin
       panel
