@@ -378,32 +378,23 @@ def build_combos(st):
                     continue
                 combos.append(list(c))
         else:
-            # 组合爆炸：当前 + 全部单格替换 + 双格随机采样
-            combos.append(cur[:])
-            for slot in range(slots):
-                for g in items:
-                    if g == cur[slot]:
-                        continue
-                    c = cur[:]
-                    c[slot] = g
-                    nz = [x for x in c if x]
-                    if len(nz) != len(set(nz)):
-                        continue
-                    if c not in combos:
-                        combos.append(c)
+            # 组合爆炸：按优先级拼候选，最后统一去重保序截断。
+            # 顺序：当前 → 未知权重试穿 → 缓存种子及单格邻域 → 全部单格替换 → 加权前 200
+            # （先追加再截断会把后加的高优先级候选整段切掉，故先拼序列）
             import itertools
             import surrogate
             _w = surrogate.item_weights()
-            _pool = sorted([i for i in items if i], key=lambda i: _w.get(i, 0.0))
-            _k = min(len(_pool), max(slots + 6, 12))
-            _pool = _pool[:_k]
-            _cands = []
-            for c in itertools.combinations(_pool, slots):
-                _cands.append((sum(_w.get(i, 0.0) for i in c), list(c)))
-            _cands.sort(key=lambda t: t[0])
-            for _sc, c in _cands[:200]:
-                if c not in combos:
-                    combos.append(c)
+            _seen = set()
+            _prio = []
+
+            def _push(c):
+                key = tuple(c)
+                if key in _seen:
+                    return
+                _seen.add(key)
+                _prio.append(list(c))
+
+            _push(cur[:])
             # 新装备保护：权重未知（从没模拟过）的装备，逐槽位强制试一遍
             _unk = [i for i in items if i and i not in _w]
             for _g in _unk:
@@ -413,12 +404,10 @@ def build_combos(st):
                     _nz = [x for x in _c if x]
                     if len(_nz) != len(set(_nz)):
                         continue
-                    if _c not in combos:
-                        combos.append(_c)
-            _seeds = cached_seed_combos(st, slots)
-            for _sd in _seeds:
-                if _sd not in combos:
-                    combos.append(_sd)
+                    _push(_c)
+            # 缓存种子：历史最优组合本身 + 每个种子的一格替换邻域
+            for _sd in cached_seed_combos(st, slots):
+                _push(_sd)
                 for _slot in range(slots):
                     for _g in items:
                         if _g == _sd[_slot]:
@@ -428,9 +417,29 @@ def build_combos(st):
                         _nz = [x for x in _c if x]
                         if len(_nz) != len(set(_nz)):
                             continue
-                        if _c not in combos:
-                            combos.append(_c)
-            combos = combos[:200]
+                        _push(_c)
+            # 全部单格替换
+            for slot in range(slots):
+                for g in items:
+                    if g == cur[slot]:
+                        continue
+                    c = cur[:]
+                    c[slot] = g
+                    _nz = [x for x in c if x]
+                    if len(_nz) != len(set(_nz)):
+                        continue
+                    _push(c)
+            # 加权前 200（代理权重，只作兜底填充）
+            _pool = sorted([i for i in items if i], key=lambda i: _w.get(i, 0.0))
+            _k = min(len(_pool), max(slots + 6, 12))
+            _pool = _pool[:_k]
+            _cands = []
+            for c in itertools.combinations(_pool, slots):
+                _cands.append((sum(_w.get(i, 0.0) for i in c), list(c)))
+            _cands.sort(key=lambda t: t[0])
+            for _sc, c in _cands[:200]:
+                _push(c)
+            combos = _prio[:200]
     # 首格锁定开关：用户开着时，只保留首格不变的组合
     try:
         if first_locked() and slots >= 2:
@@ -453,12 +462,28 @@ def build_combos(st):
         combos.append(cur[:])
     # 当前配装固定放第一位：计算器据此输出 nowin / 耗蓝
     combos = [cur[:]] + [c for c in combos if c != cur]
-    return slots, cur, combos
+    # 一并返回过滤后的 items：章节池 / 流派禁用 / 动态裁剪都已生效，供 G 阶段复用
+    return slots, cur, combos, items
 
+
+
+
+def _eval_ok(v):
+    """游戏内求值结果是否可用。
+
+    负数代表回血，是有效值；要排除的是：
+      -1       求值失败（equip_eval_hunt 的 rescue 哨兵）
+      >= 1e8   无法战胜
+      <= -1e8  错误哨兵
+    """
+    if v is None or v == -1:
+        return False
+    return -100000000 < v < 100000000
 
 
 
 def _enemy_stats(eid):
+    """怪物攻击 / 防御 / 生命上限；查不到时返回保守值。"""
     foe = (live.DB.get("Enemies") or [None] * 2000)
     try:
         row = foe[int(eid)]
@@ -1094,7 +1119,8 @@ def _emit_current(st, events, cur, slots, timeout=8.0):
                 _r3 = _ig3.eval_once(_e3, slots, [_csv3], timeout=3.0)
                 if _r3:
                     _v3 = _r3[0][1]
-                    if 0 <= _v3 < 100000000:
+                    # 负数代表回血，是有效值；只排除 >=1e8 的「无法战胜」与 <=-1e8 的错误哨兵
+                    if _eval_ok(_v3):
                         _gd3[_e3] = _v3
             if _gd3:
                 rows2 = [(_e3, _gd3.get(_e3, _d3)) for _e3, _d3 in rows2]
@@ -1109,7 +1135,8 @@ def _emit_current(st, events, cur, slots, timeout=8.0):
                 _r6 = _ig6.eval_once(_e6, slots, [_csv6], timeout=6.0)
                 if _r6:
                     _v6 = _r6[0][1]
-                    if 0 <= _v6 < 100000000:
+                    # 同 _v3：负数回血保留，只排除两端哨兵
+                    if _eval_ok(_v6):
                         _gd6[_e6] = _v6
             if _gd6:
                 rows2 = [(_e6, _gd6.get(_e6, _d6)) for _e6, _d6 in rows2]
@@ -1314,7 +1341,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
         return out
 
     # 候选装备
-    slots, cur, combos_all = build_combos(st)
+    slots, cur, combos_all, _items_all = build_combos(st)
 
     def equip_candidates(eid, evid):
         keep = [c for c in combos_all
@@ -1497,7 +1524,15 @@ def _three_phase(st, events, cur, slots, quiet=True):
             _nf2 = os.path.join(HERE, 'out', 'near.json')
             if time.time() - os.path.getmtime(_nf2) < 20:
                 with open(_nf2, encoding='utf-8') as _f2:
-                    near = [int(x) for x in json.load(_f2)]
+                    _nj2 = json.load(_f2)
+                # 与 _near_eids 同口径：dict 要 pos/map 与当前状态一致才采用，list 保持兼容
+                if isinstance(_nj2, dict):
+                    _pos2 = [int(st.get('x') or 0), int(st.get('y') or 0)]
+                    if (_nj2.get('pos') == _pos2
+                            and int(_nj2.get('map') or 0) == int(st.get('map') or 0)):
+                        near = sorted(set(int(x) for x in (_nj2.get('eids') or [])))
+                elif isinstance(_nj2, list):
+                    near = sorted(set(int(x) for x in _nj2))
         except Exception:
             near = []
         if not near:
@@ -1565,8 +1600,9 @@ def _three_phase(st, events, cur, slots, quiet=True):
     # 阶段 G：邻域精修（适配 3~6 格，两轮单格替换）
     bestG = {}
     try:
-        items2 = [0] + sorted(set(list(st.get('weapons') or []) + list(st.get('armors') or [])
-                                  + [g for g in cur if g]))
+        # 只用 build_combos 过滤后的池子（章节池 / 流派禁用 / 动态裁剪已生效），
+        # 并确保当前在穿的装备仍在候选里
+        items2 = sorted(set([0] + list(_items_all) + [g for g in cur if g]))
         for eid, evid in events:
             if eid not in near_pos:
                 continue
@@ -1719,9 +1755,9 @@ def _three_phase(st, events, cur, slots, quiet=True):
                     _gd7 = dict(_r7)
                     _gcur7 = _gd7.get(_cur7)
                     _gbest7 = _gd7.get(_cand7)
-                    if _gcur7 is not None and _gcur7 >= 0:
+                    if _eval_ok(_gcur7):
                         _b7 = _gcur7
-                    if _gbest7 is not None and _gbest7 >= 0:
+                    if _eval_ok(_gbest7):
                         _d7 = _gbest7
             _rows7.append((_e7, _b7, _i7, _d7, _t7))
         rows = _rows7
@@ -1877,7 +1913,7 @@ def _refresh_locked(quiet=False):
     events = monster_events(st)
     if not events:
         return []
-    slots, cur, combos = build_combos(st)
+    slots, cur, combos, _items = build_combos(st)
 
     # 装备/技能变化 → 必须完整枚举；只有属性/血量变化才允许快速路径
     _loadout = '%s|%s|%s' % (st.get('equips'), st.get('skills'), st.get('slots'))

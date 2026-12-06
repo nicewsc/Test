@@ -31,7 +31,7 @@ def main():
     if not st:
         print('no state')
         return
-    slots, cur, _combos = gear_calc.build_combos(st)
+    slots, cur, _combos, _items = gear_calc.build_combos(st)
     events = gear_calc.monster_events(st)
     print('map', st.get('map'), 'events', len(events))
     bad = []
