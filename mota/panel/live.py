@@ -1243,7 +1243,9 @@ def bestgear_line(st, eid, cur_dmg=None):
         return (1, "最优: " + "  ".join(parts5), str(d), spark_for_eid(st, eid), ci_for(st, d))
     has_row = any(int(r.get("eid", -1)) == int(eid) for r in (st.get("bestgear") or []))
     if not has_row:
-        return (0, "最优: 当前已最优", "", "", 0, "")
+        # 游戏没导出 bestgear（或这一只不在里面）时不要谎报「当前已最优」，
+        # 否则面板对每只怪都显示已最优，会让人以为没得换
+        return (0, "最优: 未计算", "", "", 0, "")
     rows = st.get("bestgear") or []
     for row in rows:
         if int(row.get("eid", -1)) != int(eid):

@@ -137,6 +137,18 @@ def main():
                 # 没怪是合法空结果，不记 last_sig（来怪后签名一变还要算），只短冷却
                 _nomob_cool = (
                     sig == last_nomob_sig and time.time() < last_nomob_until)
+                # 结果仍有效（签名没变且上次刷新成功）时定期 touch 一次结果文件：
+                # live.py 的 gear_file_line 有 120 秒时效，长时间站着不动会把好结果丢掉，
+                # 面板就退化成「当前已最优」。签名没变 ⇒ 结果确实仍然有效。
+                try:
+                    if (last_sig and sig == last_sig
+                            and time.time() - globals().get('_last_touch', 0) > 30):
+                        _out = os.path.join(live.IO, 'dsh_gear.txt')
+                        if os.path.exists(_out):
+                            os.utime(_out, None)
+                            globals()['_last_touch'] = time.time()
+                except OSError:
+                    pass
                 if sig and sig != last_sig and not _nomob_cool:
                     # 防抖、refresh、cross_exact 都可能耗时数十秒，前后各喂一次心跳，
                     # 避免 watchdog 因 watch_beat.txt 超过 300 秒而杀掉本进程
