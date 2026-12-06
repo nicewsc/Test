@@ -1,7 +1,44 @@
 # 战斗助手 · TODO
 
-> 更新：2026-11-23 17:30
+> 更新：2026-12-06
 > 旧版归档：`mota/_archive/TODO-2026-11-23-full.md`
+
+---
+
+## 今日已完成（2026-12-06）
+
+```
+· ✅ 修复 10 分钟上下文短路：签名补 switches / vsel 白名单(130,163,181,192,193,226,227,231,232,237,284,292,301) / v181 / sp / states；
+  另补 near（真正被枚举的最近 3 只）与 dsh_hunt.txt 内容摘要；持锁方刷新当前伤害可 bypass
+  说明：x/y 不进签名——位置的影响已经由 near 与 hunt 摘要体现（猎手/光环参数确实会进计算实例），
+  直接放坐标只会让「走两步就重算 9.5 秒」
+· ✅ 修复判负时丢弃有限换装候选；回血(<=0)不再被「低于 30%」偏差规则误删；哨兵剔除
+· ✅ 修复 dsh_next.txt 非原子写（写 .tmp 后 os.replace）
+· ✅ 修复 gear_history 合并逻辑（按 eid 去重后 append，异常不再吞掉整个循环）
+· ✅ 修复刷新失败仍更新 last_sig（改为只有 rows 非空才更新）
+· ✅ 修复三阶段失败后的保底解析（响应按 ≥6 列解析，tag 取第 6 列）
+· ✅ 修复 slot_advice 技能 tag 取错列（parts[4]→parts[5]）
+· ✅ 修复计算端响应耗蓝列恒为空（first_flag 补 sp2=sp0，每组合重置）
+· ✅ 修复世界快照写死绝对路径（改为 helper/io/ 相对路径）
+· ✅ 修复一键部署装错计算脚本（改装 install_calc_server2 / calc_server2）
+· ✅ 修复普攻判负时回血被排出有效集（有限伤害含回血；负哨兵不进 min）
+· ✅ 低风险收尾：_emit_current 说明挪回 docstring；历史合并补 KeyError；没怪 8 秒冷却；缓存落盘只写伤害整数
+
+· ✅ 部署（2026-12-06 02:00）：世界快照相对路径 + CALC 耗蓝修复已进游戏
+  方式：Ruby 原生 Marshal 构建（mota/_backup/dsh_build.rb），没走 inject_state5.py
+  原因：inject_state5.py 每次从 .bak 重建，而 .bak 是 2026-07-12 的原版，会覆盖之后所有脚本改动
+  校验：game 185 条 / calc 185 条，zlib 全部可解，99990001 与 99990002 各就位，calc 已移除状态导出
+  回滚备份：mota/_backup/game-Scripts-20261206-015240.rxdata（calc 同名）
+
+· ✅ 真机验证：verify.py = OK/gear results refreshed，health.py = OK，gear rows=2
+  缓存命中 46s → 0.01s：原「刷新当前伤害」每次白跑 46 秒（每只怪各做 3s+6s 游戏内求值）
+  技能耗蓝 k0_229 返回 30（修复前该列恒为空串，Python 当成 0 → 技能全被当不耗蓝）
+
+· ⚠️ 已知：verify.py 的「杀旧进程」在本机不可靠（powershell + CIM 查询超时），
+  重启后台需手动 Stop-Process 再起 helper_host；否则会继续跑旧代码
+· ⚠️ 已知：缓存命中时不再重写 dsh_gear.txt，改为 os.utime 刷新 mtime（verify/live 自愈靠它判断）
+· ⚠️ 待实测：距离阈值类光环（退化/猎手参战）跨阈值而 hunt 文件字节不变时，旧裁决可能被复用
+```
 
 ---
 
@@ -11,9 +48,9 @@
 游戏：C:\Users\wsc\Desktop\MagicTower
 计算实例：MagicTower\helper\calc
 数据目录：MagicTower\helper\io
-装备格：4 格（全枚举 563 组合）
-完整计算：冷启动约 4~6 秒，缓存后 0.5~1 秒
-后台：helper_host.py → live.py / gear_watch.py
+装备格：6 格（第三章池 10 件 → 849 组全枚举）
+完整计算：冷启动 20~25 秒（含游戏内求值裁决），缓存命中 0.01 秒
+后台：helper_host.py → live.py / gear_watch.py / overlay.py
 看门狗：计划任务 RebirthHelperWatchdog（每 5 分钟）
 ```
 
@@ -53,25 +90,62 @@
 
 ---
 
-## 待办
+## 待办（按优先级，2026-12-06 重排）
 
-### P0 · 继续攒数值样本
+### P0 · 下一轮就做（影响数值 / 稳定性）
 
 ```
-⬜ 遇到可疑数值时记录：python panel\regression.py add <eid> <游戏值>
+⬜ 技能槽真搜索：gear_calc.py:1059 标签恒为 k0_<id>，range(slots) 后立刻 break
+   → 技能放到 2~6 槽的收益从没被搜过；改成 k<slot>_<id>
+⬜ A 阶段别再裸攻防否决：gear_calc.py:482 per = atk - epdef
+   破防 / 固伤 / 只有技能能打过的组合在模拟前就被丢掉
+⬜ 重新启用「按蓝量过滤技能」：耗蓝已修好（k0_229 实测 30，之前恒为空串当 0）
+⬜ helper_host 退出不停计算器：helper_host.py:298 finally 只停子进程
+   → helper\calc\Game.exe 会留在后台
+⬜ gear_watch 长计算不喂心跳：gear_watch.py:139（刷新 25 秒期间不 beat，
+   watchdog 120 秒阈值有可能把进程杀掉）
+⬜ 状态文件读失败会清空面板：live.py:105（json 失败写「等待游戏状态...」盖掉好结果）
+⬜ 命令通道非原子写：cmd.py:22（游戏可能读到半行，成功提示早于执行）
+⬜ 半行渲染与旧值覆盖：overlay.py:47（读到半截 M/G 行仍渲染）、
+   live.py:1363（gear_bases 无时效检查，nowin 被强写成 0）
+```
+
+### P1 · 便携与部署（换设备前必须解决）
+
+```
+⬜ inject_state5.py 的 .bak 是 2026-07-12 原版，每次注入从它重建
+   → 会把之后所有脚本改动盖掉；要么刷新 .bak，要么固定用 mota/_backup/dsh_build.rb
+⬜ rebuild_calc_scripts.py:9 路径写死，且不会删掉脚本 id 99990001
+⬜ setup_device.py 会直接覆盖 config.json（丢弃手改的键，也没有 .bak）
+⬜ 变量 237 / 285 导出不全（vsel 只导整数或 ≤20 长度数组），签名里恒为 None
+⬜ rubymarshal 没装在环境里、pypi 不通 → 换机器部署前要先解决
+```
+
+### P2 · 性能与工程卫生
+
+```
+⬜ 6 格一次全刷新 25 秒 → 目标压到 10 秒内（预筛 / 降采样 / 缓存）
+⬜ verify.py 的杀进程在本机不可靠（powershell + CIM 查询超时），重启后台要手动
+⬜ helper_children.json / helper_host.lock / overlay.pid 被 git 跟踪，
+   每次跑后台工作区就脏 → .gitignore + git rm --cached
+⬜ 当前 9 个改动未 commit
+```
+
+### P3 · 数据与研究（等实机样本，不急）
+
+```
+⬜ 继续攒数值样本：python panel\regression.py add <eid> <游戏值>
    当前回归集 4 只（玛荷拖拉祭祀 / 腐朽行者 / 教团教士 / 教团主教）
-```
-
-### P1 · 可选增强（不急）
-
-```
-⬜ 6 格开放后：验证代理模型与全枚举阈值
-⬜ 装备权重加入「装备对」交互项（提升预筛质量）
-⬜ 缓存键纳入「进阶」等新属性（曾试过，命中率下降已回退）
+⬜ 第三章装备池定稿（等池子扩大，用户要求先不锁）
+⬜ Boss 战报校准（生命上限 / 攻击 / 防御 / 攻速 / 魔抗 / 护甲 / 回合 / 实际伤害）
+⬜ 嗜血术占不占回合、小队加成 —— 至今未建模
+⬜ 范围光环出现后，重看「距离阈值跨过但 hunt 文件字节不变」这条
+⬜ 6 格代理模型与 1500 阈值复验
+⬜ 装备权重加入「装备对」交互项；缓存键纳入「进阶」（曾试过，命中率下降已回退）
 ⬜ 命名管道替换文件轮询（等组合爆炸再上，见 RESEARCH.md）
 ```
 
-### P2 · 明确不做的
+### P4 · 明确不做的
 
 ```
 ❌ 公式层粗排（验证不达标：组内 top3 约 58%，目标 85%）
@@ -93,6 +167,9 @@
 3. 结果行按「怪物 + 事件」匹配；同图多刷新点不会串值，但挪位置后需等一次刷新
 4. 极端组合首次可能卡 20~50 秒，之后进黑名单
 5. 世界快照兜底 15 秒：极端情况下计算可能用旧 1~2 个状态点
+6. 距离阈值类光环（退化光环 / 猎手参战）：跨阈值时 dsh_hunt.txt 字节可能不变，
+   缓存会复用旧裁决；这类动态联动未逐类验证
+7. 变量 237 / 285 导出不全（vsel 只导整数或 ≤20 长度数组），上下文签名里恒为 None
 ```
 
 ---

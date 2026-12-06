@@ -523,17 +523,94 @@ def _log_sample(st, eid, ids, tag, dmg):
         pass
 
 
+# 只有这几个变量真的会改变战斗结果；把 vsel 整个塞进签名会让无关变量
+# （计时、步数一类）把缓存冲掉，每次刷新都重算 6 格全枚举。
+# 163/292 亡灵协同、192 灼伤、193 中毒、181 充能、226/227/284 被动、232 状态、
+# 130 攻速补偿、231/237 夜魔祭品、301 带 buff25 时的攻速加成。
+_CTX_VSEL = ('130', '163', '181', '192', '193', '226', '227', '231', '232',
+             '237', '284', '292', '301')
+
+
+def _near_eids(st, events):
+    """与 _three_phase 里 near 的选取保持同一口径（near.json 坐标匹配优先）。"""
+    try:
+        _nf = os.path.join(HERE, 'out', 'near.json')
+        with open(_nf, encoding='utf-8') as _f:
+            _nj = json.load(_f)
+        if isinstance(_nj, dict):
+            _pos = [int(st.get('x') or 0), int(st.get('y') or 0)]
+            if (_nj.get('pos') == _pos
+                    and int(_nj.get('map') or 0) == int(st.get('map') or 0)):
+                _eids = sorted(set(int(x) for x in (_nj.get('eids') or [])))
+                # 空列表要退回曼哈顿，和 _three_phase 的 `if not near` 保持一致
+                if _eids:
+                    return _eids
+        elif isinstance(_nj, list):
+            _eids = sorted(set(int(x) for x in _nj))
+            if _eids:
+                return _eids
+    except Exception:
+        pass
+    px = int(st.get('x') or 0)
+    py = int(st.get('y') or 0)
+    _dist = {}
+    for m in (st.get('allmobs') or []):
+        nm = str(m.get('n', ''))
+        if not nm.startswith('怪物'):
+            continue
+        e2 = live.monster_id(nm)
+        if e2 is None:
+            continue
+        try:
+            d = abs(int(m.get('x') or 0) - px) + abs(int(m.get('y') or 0) - py)
+        except (TypeError, ValueError):
+            d = 9999
+        if e2 not in _dist or d < _dist[e2]:
+            _dist[e2] = d
+    _order = sorted({e[0] for e in events}, key=lambda x: _dist.get(x, 9999))
+    return sorted(_order[:3])
+
+
+def _hunt_digest():
+    """dsh_hunt.txt 会被计算实例直接用于构造 Enemy_property（含猎手/光环），内容一变伤害就变。
+    注意不能用 mtime：注入端每次导出都会重写这个文件。"""
+    try:
+        import hashlib
+        with open(os.path.join(IO, 'dsh_hunt.txt'), 'rb') as f:
+            return hashlib.md5(f.read()).hexdigest()[:16]
+    except Exception:
+        return 'none'
+
+
 def _ctx_sig(st, events):
+    # 不含 x/y：位置的影响已经通过「近处怪集合 near」和「猎手/光环参数 hunt」体现；
+    # 直接塞坐标只会让走两步就重算 9.5 秒。
     keys = ('map', 'equips', 'skills', 'combo', 'slots', 'weapons', 'armors',
             'atk', 'defv', 'armor', 'miss', 'atkspeed', 'hprecover', 'sprecover',
-            'vampire', 'skilldam', 'armorbreak', 'prshield', 'rshield', 'level')
+            'vampire', 'skilldam', 'armorbreak', 'prshield', 'rshield', 'level',
+            'switches', 'v181', 'sp')
     parts = []
     for k in keys:
         parts.append('%s=%s' % (k, st.get(k)))
+    _vsel = st.get('vsel') or {}
+    _picked = []
+    for _w in _CTX_VSEL:
+        _v = _vsel.get(_w)
+        if _v is None:
+            try:
+                _v = _vsel.get(int(_w))
+            except (TypeError, ValueError):
+                _v = None
+        _picked.append('%s:%s' % (_w, _v))
+    parts.append('vs=' + ','.join(_picked))
     hp = int(st.get('hp') or 0)
     maxhp = int(st.get('maxhp') or 1)
     parts.append('hp=%d' % ((hp * 50) // max(1, maxhp)))
     parts.append('ev=' + ','.join('%d:%d' % (e, v) for e, v in sorted(events)))
+    # 真正被枚举的是 near（最近 3 只），ev 只保留每种怪的一个事件 id
+    parts.append('near=' + ','.join(str(x) for x in _near_eids(st, events)))
+    parts.append('hunt=' + _hunt_digest())
+    parts.append('states=' + str(st.get('states')))
     return '|'.join(parts)
 
 
@@ -585,14 +662,18 @@ def refresh(quiet=False):
                 _sig = _ctx_sig(st, events)
                 _old, _at = _load_ctx()
                 if _old == _sig and time.time() - _at < 600:
-                    try:
-                        _emit_current(st, events,
-                                      [int(x) for x in (st.get('equips') or [])],
-                                      int(st.get('slots') or 2))
-                    except Exception:
-                        pass
+                    # 签名一致 ⇒ 影响伤害的输入全都一样，当前伤害不可能变。
+                    # 这里以前会调一次 _emit_current「刷新当前伤害」，但它对每只怪
+                    # 各做一次游戏内求值（3s + 6s 超时），实测一次要 46 秒，
+                    # 而结果必然和上次相同。直接复用即可。
                     _rows = _read_rows()
                     if _rows:
+                        # 结果仍然有效，但要刷新 mtime：verify.py 和 live 的自愈
+                        # 都靠「dsh_gear.txt 够新」判断这一轮刷新成功。
+                        try:
+                            os.utime(OUT, None)
+                        except OSError:
+                            pass
                         return _rows
                 _res = _refresh_locked(quiet)
                 if _res:
@@ -839,7 +920,7 @@ def slot_advice(st, events, cur, slots, cur_dmg, limit=3, timeout=20.0):
                     dmg = int(parts[3])
                 except ValueError:
                     continue
-                tag = parts[4]
+                tag = parts[5] if len(parts) > 5 else ''
                 if dmg == -1 or not tag:
                     continue
                 if eid not in out or dmg < out[eid][1]:
@@ -932,10 +1013,10 @@ def _wait_world(timeout=1.0):
 
 
 def _emit_current(st, events, cur, slots, timeout=8.0):
+    """只算当前组合，让面板的「当前伤害」尽快刷新（计算器会顺手写 dsh_mobexact.txt）。"""
     # 正式计算持锁期间不要抢请求文件（会互相覆盖 RESP）
     if os.path.exists(LOCK):
         return
-    """只算当前组合，让面板的「当前伤害」尽快刷新（计算器会顺手写 dsh_mobexact.txt）。"""
     if not events:
         return
     lines = []
@@ -1519,11 +1600,16 @@ def _three_phase(st, events, cur, slots, quiet=True):
             nz = [x for x in c[1] if x]
             return len(nz) == len(set(nz))
         cands = [c for c in cands if _safe(c)]
-        # 技能类建议若伤害低于当前的 30%（含负数），视为模拟偏差，丢弃
+        # 技能类建议只丢弃 0 < dmg < 当前*0.3 的正伤害偏差值；回血(dmg<=0)不参与过滤
         _base2 = base.get(eid)
         if _base2 is not None and 0 < _base2 < 100000000:
             cands = [c for c in cands
-                     if not (c[2] and c[2][:1] in ('c', 'k', 's') and c[0] < _base2 * 0.3)]
+                     if not (c[2] and c[2][:1] in ('c', 'k', 's')
+                             and 0 < c[0] < _base2 * 0.3)]
+            # 哨兵(>=1e8)一律剔除；全是哨兵时保留原值，避免整行消失
+            _finite = [c for c in cands if c[0] < 100000000]
+            if _finite:
+                cands = _finite
         _cur_skills = set(int(x) for x in (st.get('combo') or []) if x)
 
         def _is_permute(c):
@@ -1539,11 +1625,19 @@ def _three_phase(st, events, cur, slots, quiet=True):
         cands = [c for c in cands if not _is_permute(c)]
         if not cands:
             continue
-        # 普攻判负（哨兵）时，优先展示带技能的方案
+        # 普攻判负（哨兵）时：有限伤害含回血优先。负错误哨兵不是回血。
         if _base2 is not None and _base2 >= 100000000:
-            _tagged = [c for c in cands if c[2]]
+            _valid = [c for c in cands if -9999999999999 < c[0] < 100000000]
+            _tagged = [c for c in _valid if c[2]]
             if _tagged:
                 cands = _tagged
+            elif _valid:
+                cands = _valid
+            else:
+                # 连回血都没有才显示哨兵；先拿掉负哨兵，避免 min() 当成巨额回血
+                cands = [c for c in cands if c[0] > -9999999999999]
+                if not cands:
+                    continue
         dmg, ids, tag = min(cands, key=lambda x: x[0])
         rows.append((eid, base.get(eid, dmg), ids, dmg, tag))
 
@@ -1912,13 +2006,15 @@ def _refresh_locked(quiet=False):
     cur_dmg = {}
     for line in open(RESP, encoding='utf-8', errors='replace'):
         parts = line.strip().split('|')
-        if len(parts) != 4:
+        # 响应为 eid|evid|arr|dmg|sp|tag，与 ask() 一致
+        if len(parts) < 6:
             continue
         try:
             eid = int(parts[0])
             _evid = int(parts[1])
             ids = [int(x) for x in parts[2].split(',') if x != '']
             dmg = int(parts[3])
+            tag = parts[5]
         except ValueError:
             continue
         if dmg == -1:
@@ -1927,11 +2023,11 @@ def _refresh_locked(quiet=False):
             cur_dmg[eid] = dmg
         old = best.get(eid)
         if old is None or dmg < old[1]:
-            best[eid] = (ids, dmg)
+            best[eid] = (ids, dmg, tag)
 
     rows = []
     skipped = 0
-    for eid, (ids, dmg) in best.items():
+    for eid, (ids, dmg, tag) in best.items():
         base = exact.get(eid)
         calc_cur = cur_dmg.get(eid)
         if base is not None and base != -1 and calc_cur is not None and calc_cur != -1:
@@ -1941,7 +2037,7 @@ def _refresh_locked(quiet=False):
                 continue
         if base is None or base < 0:
             base = cur_dmg.get(eid, dmg)
-        rows.append((eid, base, ids, dmg))
+        rows.append((eid, base, ids, dmg, tag))
     if skipped:
         print('跳过 %d 只：计算实例与游戏当前值偏差过大（事件光环/协同未计入）' % skipped)
 
@@ -1952,8 +2048,8 @@ def _refresh_locked(quiet=False):
     except Exception:
         advice = {}
     merged = []
-    for eid, base, ids, dmg in rows:
-        tag = ''
+    for eid, base, ids, dmg, tag0 in rows:
+        tag = tag0
         a = advice.get(eid)
         if a:
             tag = a[0]

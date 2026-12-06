@@ -1,5 +1,5 @@
 import os, sys, zlib
-arc = r'C:\Users\wsc\Documents\deepseek-harness\default-workspace\mota\_archive'
+arc = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, arc)
 import inject_state5 as m
 

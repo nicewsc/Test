@@ -886,18 +886,21 @@ def mob_cur():
     try:
         with open(os.path.join(HERE, 'out', 'gear_history.json'), encoding='utf-8') as hf:
             hist = json.load(hf) or {}
-        for k, v in hist.items():
-            try:
-                eid = int(k)
-            except ValueError:
-                continue
-            if eid in out:
-                continue
-            ids = [int(x) for x in (v[0] or [])]
-            dmg = int(v[1])
-            out[eid] = (dmg, ids, dmg, '')
     except Exception:
-        pass
+        hist = {}
+    if not isinstance(hist, dict):
+        hist = {}
+    _have = set(r[0] for r in out)
+    for k, v in hist.items():
+        try:
+            eid = int(k)
+            dmg = int(v[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if eid in _have:
+            continue
+        out.append((eid, 0, 0, dmg))
+        _have.add(eid)
     return out
 
 
@@ -1730,7 +1733,11 @@ def main():
         lines = analyse(st) if st else ["H|等待游戏状态..."]
         text = "\n".join(lines)
         try:
-            open(NEXT, "w", encoding="utf-8", newline="").write(text)
+            # 原子写：overlay 每 400ms 读该文件，避免读到半截行
+            _tmp = NEXT + ".tmp"
+            with open(_tmp, "w", encoding="utf-8", newline="") as _nf:
+                _nf.write(text)
+            os.replace(_tmp, NEXT)
         except Exception:
             pass
         try:

@@ -72,8 +72,9 @@ def build_calc(game_dir):
             subprocess.run(['cmd', '/c', 'mklink', '/J', dst, src], check=False)
     os.makedirs(IO_DIR, exist_ok=True)
 
+    os.environ['DSH_CALC_DIR'] = CALC_DIR
     spec = importlib.util.spec_from_file_location(
-        'install_calc3', os.path.join(ARCHIVE, 'install_calc3.py'))
+        'install_calc_server2', os.path.join(ARCHIVE, 'install_calc_server2.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     log('已安装 CALC 计算脚本')

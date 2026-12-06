@@ -401,7 +401,13 @@ end
 def save_cache(cache)
   begin
     File.open(CACHE, 'wb') do |f|
-      cache.each_key { |k| f.write(k + '|' + cache[k].to_s + 10.chr) }
+      cache.each_key do |k|
+        v = cache[k]
+        # 文件格式是单值伤害。Array#to_s 在 1.8 会把伤害和耗蓝拼成一个数，
+        # 1.9+ 的 inspect 被 to_i 成 0，两种都会写坏伤害缓存。
+        v = v[0] if v.is_a?(Array)
+        f.write(k + '|' + v.to_s + 10.chr)
+      end
     end
   rescue
   end
@@ -587,6 +593,7 @@ def process_request(cache)
         arr.push(0)
       end
       total += 1
+      sp2 = nil
       key = sig + '|' + eid.to_s + '|' + evid.to_s + '|' + arr.join(',') + '|' + tag + '|P' + (pas == nil ? '-' : pas.to_s) + '|G' + (chrgs == nil ? '-' : chrgs.flatten.join('-')) + '|H' + (($dsh_hunt[eid] || '').to_s[0, 60]) + '|R' + ($game_variables[192] || 0).to_s
       if tag == 'e'
         begin
@@ -699,6 +706,7 @@ def process_request(cache)
           d0x = pr0.got_damage
           nw = pr0.got_nowin
           sp0 = pr0.got_spcost
+          sp2 = sp0
         rescue
         end
         equip_restore(a, saved0)
@@ -750,7 +758,8 @@ def process_request(cache)
         passive_restore(_pold)
         charge_restore(_cold)
         vr_restore(_vold)
-        cache[key] = [d, (defined?(sp2) ? sp2 : nil)]
+        # 内存里留下本组合刚算出的耗蓝，同进程后续命中才能带上。落盘只写伤害，见 save_cache。
+        cache[key] = [d, sp2]
       end
       $dsh_force_miss = nil
       $dsh_skip_skill = false

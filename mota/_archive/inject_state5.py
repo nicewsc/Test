@@ -1450,13 +1450,13 @@ module DshState
       end
       data[:map_id] = $game_map.map_id
       _blob = Marshal.dump(data)
-      f = File.open('C:/Users/wsc/Desktop/MagicTower/helper/io/dsh_world.bin', 'wb')
+      f = File.open('helper/io/dsh_world.bin', 'wb')
       f.write(_blob)
       f.close
       begin
         _h = 2166136261
         _blob.each_byte { |_b| _h = ((_h ^ _b) * 16777619) & 0xffffffff }
-        File.open('C:/Users/wsc/Desktop/MagicTower/helper/io/dsh_world.bin.crc', 'wb') { |g|
+        File.open('helper/io/dsh_world.bin.crc', 'wb') { |g|
           g.write(_h.to_s + ':' + _blob.size.to_s)
         }
       rescue

@@ -92,6 +92,8 @@ def main():
     last_hp = None
     last_run = 0.0
     last_pos = None  # periodic 兜底
+    last_nomob_sig = None
+    last_nomob_until = 0.0
     while True:
         beat()
         try:
@@ -103,6 +105,7 @@ def main():
                     except OSError:
                         pass
                     last_sig = None
+                    last_nomob_until = 0.0
                 st = live.read_state()
                 sig = signature(st)
                 hsig = hp_signature(st)
@@ -131,7 +134,10 @@ def main():
                         pass
                 if time.time() - last_run > 120:
                     last_sig = None
-                if sig and sig != last_sig:
+                # 没怪是合法空结果，不记 last_sig（来怪后签名一变还要算），只短冷却
+                _nomob_cool = (
+                    sig == last_nomob_sig and time.time() < last_nomob_until)
+                if sig and sig != last_sig and not _nomob_cool:
                     # 防抖：等状态稳定 1.2 秒再算，避免连续换装触发多次计算
                     _stable_sig = sig
                     _stable_at = time.time()
@@ -150,7 +156,6 @@ def main():
                     if signature(st2) != _stable_sig:
                         continue
                     sig = _stable_sig
-                    last_sig = sig
                     log('refresh start map=%s' % st.get('map'))
                     try:
                         rows = gear_calc.refresh(quiet=True)
@@ -169,14 +174,26 @@ def main():
                     except Exception:
                         pass
                     if rows:
+                        last_sig = sig
                         log('已更新 %d 条最优' % len(rows))
                     elif os.path.exists(os.path.join(gear_calc.IO, 'calc.lock')):
                         log('另一计算进行中，稍后重试')
                     else:
-                        log('计算失败（无结果）')
+                        _nomob = False
+                        try:
+                            _nomob = not gear_calc.monster_events(st2)
+                        except Exception:
+                            _nomob = False
+                        if _nomob:
+                            last_nomob_sig = sig
+                            last_nomob_until = time.time() + 8.0
+                            log('当前地图没有怪物，8 秒后再看')
+                        else:
+                            log('计算失败（无结果）')
             else:
                 last_sig = None
                 last_hp = None
+                last_nomob_until = 0.0
         except Exception as exc:
             log('错误：%s' % exc)
         time.sleep(0.2)
