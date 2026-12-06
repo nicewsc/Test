@@ -11,10 +11,10 @@ SCRIPTS = os.path.join(GAME, "Data", "Scripts.rxdata")
 BACKUP = SCRIPTS + ".bak"
 NEW_ID = 99990001
 
-CODE = '''# 帧率保持 RMXP 默认 40：提到 60 会让 CPU 涨 ~50%，
-# 且 sleep 出来的帧间隔与桌面合成器对不齐，体感反而更卡（2026-12-06 实测后改回）
+CODE = '''# 帧率 72：显示器 144Hz，72 能整除（每帧正好 2 次刷新），画面不抖。
+# 注意 RMXP 的逻辑按帧计数，72fps 下游戏速度约为原版 40fps 的 1.8 倍。
 begin
-  Graphics.frame_rate = 40
+  Graphics.frame_rate = 72
 rescue
 end
 module DshState
