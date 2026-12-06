@@ -1139,6 +1139,23 @@ def _surrogate_preview_label(st, cur_dmg):
         return (0, "预估: %s" % names, "", "", 0, "")
     return (0, "预估: %s  ≈%d" % (names, est), "", "", 0, "")
 
+_HUNT_CACHE = {'at': 0.0, 'val': False}
+
+
+def _hunt_active():
+    """dsh_hunt.txt 是否非空（有按事件变化的猎手/光环参数）。5 秒缓存，避免频繁 stat。"""
+    now = time.time()
+    if now - _HUNT_CACHE['at'] < 5.0:
+        return _HUNT_CACHE['val']
+    try:
+        v = os.path.getsize(os.path.join(IO, 'dsh_hunt.txt')) > 0
+    except OSError:
+        v = False
+    _HUNT_CACHE['at'] = now
+    _HUNT_CACHE['val'] = v
+    return v
+
+
 def gear_file_line(st, eid, cur_dmg, evid=None):
     path = os.path.join(IO, "dsh_gear.txt")
     try:
@@ -1167,7 +1184,10 @@ def gear_file_line(st, eid, cur_dmg, evid=None):
     except Exception:
         return None
     rec = rows.get(int(eid))
-    if rec is not None and evid and len(rec) > 4 and rec[4] and int(rec[4]) != int(evid):
+    # 同种怪可能有多个刷新点（evid 不同）：只有当「按事件变化的参数」存在时才必须严丝合缝，
+    # 否则（例如 dsh_hunt.txt 为空、光环是全局的）各刷新点的数值本来就一样，可以复用
+    if (rec is not None and evid and len(rec) > 4 and rec[4]
+            and int(rec[4]) != int(evid) and _hunt_active()):
         rec = None
     if rec is None:
         # 只有最近的几只怪会预算最优，远处的没有行是正常的
@@ -1458,7 +1478,12 @@ def analyse(st):
         lines.append("本图无可达怪")
     _cmap = {}
     _pmap = {}
-    detail = found[:3]
+    try:
+        import gear_calc as _gcn
+        _near_max = int(getattr(_gcn, 'NEAR_MAX', 3))
+    except Exception:
+        _near_max = 3
+    detail = found[:_near_max]
     try:
         with open(os.path.join(HERE, 'out', 'near.json'), 'w', encoding='utf-8') as _f:
             _evs = []

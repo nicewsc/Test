@@ -1126,6 +1126,17 @@ module DshState
     end
     @dmcache = {} if @dmcache.nil?
     if @job != nil
+      # 玩家切图/进菜单时 Scene_Map 不更新，job 会停住并堵死后续请求 → 超过 10 秒作废
+      begin
+        _age = (@job[:t] == nil ? 0.0 : (Time.now.to_f - @job[:t].to_f))
+        if _age > 10.0
+          write_resp(@job[:id].to_s + '|err|timeout' + 10.chr)
+          @job = nil
+        end
+      rescue
+      end
+    end
+    if @job != nil
       begin
         jf = File.open('dsh_job.txt', 'wb')
         jf.write('job ' + @job[:cursor].to_s + '/' + @job[:cands].size.to_s)
@@ -1266,7 +1277,8 @@ module DshState
     end
     tags = tags[0, cands.size]
     @job = {:id => id, :eid => eid, :ev => target, :slots => slots,
-            :cands => cands, :tags => tags, :cursor => 0, :res => []}
+            :cands => cands, :tags => tags, :cursor => 0, :res => [],
+            :t => Time.now.to_f}
   end
   def self.mob_steps
     px = $game_player.x

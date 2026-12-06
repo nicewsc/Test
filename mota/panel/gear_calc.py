@@ -1,4 +1,4 @@
-"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
+﻿"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
 
 import json
 import os
@@ -21,6 +21,12 @@ OUT = os.path.join(IO, 'dsh_gear.txt')
 
 # 超长战斗阈值（待测算，先保守）：超过这个回合数且不是回复流收益，就跳过
 MAX_ROUNDS = 400
+
+# 最近多少只怪做完整求值（面板显示与计算枚举都受它限制）
+try:
+    NEAR_MAX = max(1, int(os.environ.get('DSH_NEAR') or 5))
+except (TypeError, ValueError):
+    NEAR_MAX = 5
 
 
 LOCK = os.path.join(IO, 'calc.lock')
@@ -668,7 +674,7 @@ def _near_eids(st, events):
         if e2 not in _dist or d < _dist[e2]:
             _dist[e2] = d
     _order = sorted({e[0] for e in events}, key=lambda x: _dist.get(x, 9999))
-    return sorted(_order[:3])
+    return sorted(_order[:NEAR_MAX])
 
 
 def _hunt_digest():
@@ -1290,7 +1296,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
     except Exception:
         near = set()
     if not near:
-        near = set(sorted([e[0] for e in events], key=lambda x: _dist.get(x, 9999))[:3])
+        near = set(sorted([e[0] for e in events], key=lambda x: _dist.get(x, 9999))[:NEAR_MAX])
 
     import calc_server
 
@@ -1582,7 +1588,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
         except Exception:
             near = []
         if not near:
-            near = sorted([e[0] for e in events], key=lambda x: dist.get(x, 9999))[:3]
+            near = sorted([e[0] for e in events], key=lambda x: dist.get(x, 9999))[:NEAR_MAX]
         all_tags = list(slot_tags)
         lines = []
         if all_tags:
