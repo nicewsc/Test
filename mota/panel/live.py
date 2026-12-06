@@ -1454,9 +1454,17 @@ def analyse(st):
     detail = found[:3]
     try:
         with open(os.path.join(HERE, 'out', 'near.json'), 'w', encoding='utf-8') as _f:
+            _evs = []
+            for _d, _p, _e, _g in detail:
+                if _e is None:
+                    continue
+                _evid = ev_pos.get(tuple(_p)) if isinstance(_p, (tuple, list)) else None
+                if _evid:
+                    _evs.append([int(_e), int(_evid)])
             json.dump({'pos': [int(st.get('x') or 0), int(st.get('y') or 0)],
                        'map': int(st.get('map') or 0),
-                       'eids': sorted(set(e for _d, _p, e, _g in detail if e is not None))}, _f)
+                       'eids': sorted(set(e for _d, _p, e, _g in detail if e is not None)),
+                       'events': _evs}, _f)
     except Exception:
         pass
     rest = found[3:]

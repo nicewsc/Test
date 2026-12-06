@@ -148,13 +148,17 @@
   实现：ctypes 取前台窗口 → pid → QueryFullProcessImageNameW，排除 helper\calc 的计算副本
   同时把 overlay 里写死的游戏路径换成 paths.game_dir()
 
+· ✅ 统一「近处事件」选择：live 写 near.json 时带上 events（面板按寻路距离选的 evid），
+  gear_calc 用 events_for() 以面板选择为准（其余怪仍走 monster_events）
+  原因：同种怪有多个刷新点时，面板按寻路、计算端按曼哈顿，选到不同事件 → evid 对不上 → 一直「仅近处计算」
+  实测：图158 精锐贝基拉玛 从「仅近处计算」变成 -274（回血 274/回合）；该图全量刷新 8.71 秒
+
 · ✅ 修复三处「Get-CimInstance 直接管进 Stop-Process」的类型不匹配（verify / watchdog / helper_host）
   Win32_Process 的 CimInstance 不是 System.Diagnostics.Process，Stop-Process 会报错，
   而 -ErrorAction SilentlyContinue 把错误吞了 → 杀进程一直静默失败：
   verify.py 永远杀不掉旧后台（所以之前改了代码重启还是老行为）、watchdog 也从没真杀过卡住的 watcher
   修法：`ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
   实测：verify 前后 pid 由 19568/2544/1452/21912 变为 5808/4848/14572/21436
-
 · ✅ 游戏内求值接受负数（回血）：新增 _eval_ok(v)（排除 -1 失败码 / >=1e8 / <=-1e8）
   _emit_current 两处与 _ig7 裁决路径统一用它；回血配置不再被显示成承伤
 · ✅ dsh_gear.txt 固定 6 列（eid|base|ids|dmg|tag|evid），tag 为空也占位；

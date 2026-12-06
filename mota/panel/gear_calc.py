@@ -151,6 +151,52 @@ def monster_events(st):
     return [(eid, evid) for eid, (evid, _d) in best.items()]
 
 
+def _panel_events(st):
+    """面板写进 near.json 的「近处事件」（含 evid），位置/地图对得上才采用。
+
+    面板用寻路距离选最近 3 只，这里用曼哈顿距离，两套口径在同种怪有多个刷新点时会选到
+    不同的事件，导致 evid 对不上、结果被面板判成「仅近处计算」。以面板的选择为准。
+    """
+    try:
+        with open(os.path.join(HERE, 'out', 'near.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            return []
+        if d.get('pos') != [int(st.get('x') or 0), int(st.get('y') or 0)]:
+            return []
+        if int(d.get('map') or 0) != int(st.get('map') or 0):
+            return []
+        out = []
+        for pair in (d.get('events') or []):
+            try:
+                e, v = int(pair[0]), int(pair[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if e > 0 and v > 0:
+                out.append((e, v))
+        return out
+    except Exception:
+        return []
+
+
+def events_for(st):
+    """以面板选中的事件为准，补上其余怪物（其余仍用 monster_events 的结果）。"""
+    me = monster_events(st) if st else []
+    pan = _panel_events(st) if st else []
+    if not pan:
+        return me
+    fix = dict(pan)
+    out = []
+    seen = set()
+    for eid, evid in me:
+        out.append((eid, fix.get(eid, evid)))
+        seen.add(eid)
+    for eid, evid in pan:
+        if eid not in seen:
+            out.append((eid, evid))
+    return out
+
+
 LOCKFIRST = os.path.join(IO, 'lock_first.flag')
 
 
@@ -711,7 +757,7 @@ def refresh(quiet=False):
     try:
         try:
             st = live.read_state()
-            events = monster_events(st) if st else []
+            events = events_for(st) if st else []
             if st and events:
                 _sig = _ctx_sig(st, events)
                 _old, _at = _load_ctx()
@@ -1771,7 +1817,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
         for e, b, i2, d2, t2 in rows))
     # 充能建议：带「充能」的装备，保留技能标签，分别试开/关
     try:
-        _evd = dict(monster_events(st))
+        _evd = dict(events_for(st))
         _v181 = st.get('v181') or {}
         _charge_ids = []
         for _g in cur:
@@ -1907,13 +1953,13 @@ def _refresh_locked(quiet=False):
         return []
     _wait_world()
     try:
-        _ev = monster_events(st)
+        _ev = events_for(st)
         _cur = [int(x) for x in (st.get('equips') or [])]
         _slots = int(st.get('slots') or 2)
         _emit_current(st, _ev, _cur, _slots)
     except Exception:
         pass
-    events = monster_events(st)
+    events = events_for(st)
     if not events:
         return []
     slots, cur, combos, _items = build_combos(st)
