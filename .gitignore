@@ -29,3 +29,8 @@ node_modules/
 
 # ── 派生产物
 output/
+
+# ── 运行时状态（每次跑后台都会变，不进版本库）
+mota/panel/helper_children.json
+mota/panel/helper_host.lock
+mota/panel/overlay.pid
