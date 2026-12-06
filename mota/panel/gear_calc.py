@@ -1,4 +1,4 @@
-﻿"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
+"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
 
 import json
 import os
@@ -336,6 +336,35 @@ def cached_seed_combos(st, slots, limit=10):
     return [list(k) for _d, k in best.values()][:limit]
 
 
+def _allowed_dups(st):
+    """每件装备最多能穿几件。
+
+    游戏允许同名装备占多格（只要背包里有对应数量），所以不能一律禁止重复。
+    但只有「当前正穿着 ≥2 件」的，才能确定确实拥有多件，才对它放开重复。
+    例：加速手套(8) 现在穿了两件 → 候选里可以出现两个 8。
+    """
+    cnt = {}
+    for g in (st.get('equips') or []):
+        try:
+            g = int(g)
+        except (TypeError, ValueError):
+            continue
+        if g:
+            cnt[g] = cnt.get(g, 0) + 1
+    return {g: n for g, n in cnt.items() if n >= 2}
+
+
+def dup_ok(arr, allow):
+    seen = {}
+    for g in arr:
+        if not g:
+            continue
+        seen[g] = seen.get(g, 0) + 1
+        if seen[g] > allow.get(g, 1):
+            return False
+    return True
+
+
 def build_combos(st):
     slots = int(st.get("slots") or 2)
     cur = [int(x) if x else 0 for x in (st.get("equips") or [])][:slots]
@@ -402,6 +431,7 @@ def build_combos(st):
         if os.environ.get('DSH_DEBUG'):
             import traceback
             traceback.print_exc()
+    _allow = _allowed_dups(st)
     combos = []
     if slots == 2:
         if first_locked():
@@ -413,8 +443,7 @@ def build_combos(st):
         else:
             import itertools as _it
             for c in _it.combinations_with_replacement(items, 2):
-                nz = [x for x in c if x]
-                if len(nz) != len(set(nz)):
+                if not dup_ok(c, _allow):
                     continue
                 combos.append(list(c))
     else:
@@ -425,8 +454,7 @@ def build_combos(st):
             # 组合数可控：直接全枚举（允许重复装备）
             import itertools
             for c in itertools.combinations_with_replacement(items, slots):
-                nz = [x for x in c if x]
-                if len(nz) != len(set(nz)):
+                if not dup_ok(c, _allow):
                     continue
                 combos.append(list(c))
         else:
@@ -453,8 +481,7 @@ def build_combos(st):
                 for _slot in range(slots):
                     _c = cur[:]
                     _c[_slot] = _g
-                    _nz = [x for x in _c if x]
-                    if len(_nz) != len(set(_nz)):
+                    if not dup_ok(_c, _allow):
                         continue
                     _push(_c)
             # 缓存种子：历史最优组合本身 + 每个种子的一格替换邻域
@@ -466,8 +493,7 @@ def build_combos(st):
                             continue
                         _c = _sd[:]
                         _c[_slot] = _g
-                        _nz = [x for x in _c if x]
-                        if len(_nz) != len(set(_nz)):
+                        if not dup_ok(_c, _allow):
                             continue
                         _push(_c)
             # 全部单格替换
@@ -477,8 +503,7 @@ def build_combos(st):
                         continue
                     c = cur[:]
                     c[slot] = g
-                    _nz = [x for x in c if x]
-                    if len(_nz) != len(set(_nz)):
+                    if not dup_ok(c, _allow):
                         continue
                     _push(c)
             # 加权前 200（代理权重，只作兜底填充）
@@ -1457,8 +1482,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                             continue
                         _c = _arr[:]
                         _c[_slot] = _g
-                        _nz = [x for x in _c if x]
-                        if len(_nz) != len(set(_nz)):
+                        if not dup_ok(_c, _allowed_dups(st)):
                             continue
                         if not conflict_ok(_c):
                             continue
@@ -1726,8 +1750,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
         if eid in bestG:
             cands.append((bestG[eid][1], bestG[eid][0], bestG[eid][2]))
         def _safe(c):
-            nz = [x for x in c[1] if x]
-            return len(nz) == len(set(nz))
+            return dup_ok(c[1], _allowed_dups(st))
         cands = [c for c in cands if _safe(c)]
         # 技能类建议只丢弃 0 < dmg < 当前*0.3 的正伤害偏差值；回血(dmg<=0)不参与过滤
         _base2 = base.get(eid)
