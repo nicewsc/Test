@@ -57,10 +57,7 @@
 · ✅ read_state 返回深拷贝，调用方修改不再污染失败回退缓存（从未读到过仍返回 None）
 · ✅ watchdog 阈值 120 → 300 秒（一轮刷新 20~50s，三阶段单阶段上限 180s）
 
-· ✅ 修复游戏内求值丢掉回血：`0 <= v < 1e8` → `-1e8 < v < 1e8`，只排「无法战胜」与错误哨兵（_gd3/_gd6 合并与调用顺序未动）
-· ✅ 修复组合爆炸截断顺序：当前 → 未知权重试穿 → 缓存种子及单格邻域 → 全部单格替换 → 加权前 200，去重保序后取 200（试穿与种子不再被切掉）
-· ✅ build_combos 额外返回过滤后的 items；G 阶段改用该池（章节池 / 流派禁用 / 动态裁剪已生效，cur 里的装备仍保留）
-· ✅ 修复 E/F 阶段 near.json 解析：dict 校验 pos/map 后取 eids、list 保持兼容，与 _near_eids 同口径（不再恒定退回曼哈顿）
+· ✅ 修复游戏内求值丢掉回血：`0 <= v < 1e8` → `-1e8 < v < 1e8`，只排「无法战胜」与错误哨兵
 
 · ✅ dsh_gear.txt 固定 6 列（eid|base|ids|dmg|tag|evid）：同一张图同一种怪的多个刷新点不再串值
   三处写入点（_three_phase / 快速路径 / 回退路径）统一补 evid；tag 为空也占位，旧 4/5 列文件仍可读
@@ -151,7 +148,14 @@
   实现：ctypes 取前台窗口 → pid → QueryFullProcessImageNameW，排除 helper\calc 的计算副本
   同时把 overlay 里写死的游戏路径换成 paths.game_dir()
 
-· ✅ 游戏内求值接受负数（回血）：新增 _eval_ok(v)（排除 -1 失败码 / >=1e8 / <=-1e8），
+· ✅ 修复三处「Get-CimInstance 直接管进 Stop-Process」的类型不匹配（verify / watchdog / helper_host）
+  Win32_Process 的 CimInstance 不是 System.Diagnostics.Process，Stop-Process 会报错，
+  而 -ErrorAction SilentlyContinue 把错误吞了 → 杀进程一直静默失败：
+  verify.py 永远杀不掉旧后台（所以之前改了代码重启还是老行为）、watchdog 也从没真杀过卡住的 watcher
+  修法：`ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+  实测：verify 前后 pid 由 19568/2544/1452/21912 变为 5808/4848/14572/21436
+
+· ✅ 游戏内求值接受负数（回血）：新增 _eval_ok(v)（排除 -1 失败码 / >=1e8 / <=-1e8）
   _emit_current 两处与 _ig7 裁决路径统一用它；回血配置不再被显示成承伤
 · ✅ dsh_gear.txt 固定 6 列（eid|base|ids|dmg|tag|evid），tag 为空也占位；
   live 侧原本就预留了「第 6 列 = 事件 id」的比对，现在真正生效

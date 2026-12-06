@@ -46,8 +46,8 @@ def gear_mtime():
 def main():
     print('1) stopping helpers...')
     ps_stdout("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
-              "Where-Object { $_.CommandLine -match 'live\\.py|gear_watch|helper_host' } | "
-              "Stop-Process -Force -ErrorAction SilentlyContinue")
+              "Where-Object { $_.CommandLine -match 'live\\.py|gear_watch|helper_host|overlay\\.py' } | "
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
     try:
         os.remove(os.path.join(IO, 'calc.lock'))
     except OSError:

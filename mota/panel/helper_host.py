@@ -408,7 +408,7 @@ def main():
     try:
         ps = ("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
               "Where-Object { $_.CommandLine -match 'live\.py|gear_watch\.py|overlay\.py' } | "
-              "Stop-Process -Force -ErrorAction SilentlyContinue")
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
         subprocess.run(['powershell', '-NoProfile', '-Command', ps],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=20, creationflags=0x08000000)

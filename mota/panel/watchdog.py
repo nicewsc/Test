@@ -41,7 +41,7 @@ def main():
     if age > 300:
         ps("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
            "Where-Object { $_.CommandLine -match 'gear_watch' } | "
-           "Stop-Process -Force -ErrorAction SilentlyContinue")
+           "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
 
 
 def maybe_backup():
