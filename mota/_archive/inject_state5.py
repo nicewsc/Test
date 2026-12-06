@@ -174,6 +174,21 @@ module DshState
     rescue
     end
   end
+  def self.write_resp(body)
+    # 原子写：先写 .tmp 再替换，避免面板读到写了一半的响应
+    begin
+      tmp = IPCDIR + '/dsh_resp.tmp'
+      f = File.open(tmp, 'wb')
+      f.write(body)
+      f.close
+      begin
+        File.delete(IPCDIR + '/dsh_resp.txt') if File.exist?(IPCDIR + '/dsh_resp.txt')
+      rescue
+      end
+      File.rename(tmp, IPCDIR + '/dsh_resp.txt')
+    rescue
+    end
+  end
   def self.mob_dmg
     begin
       write_hunt
@@ -1117,28 +1132,77 @@ module DshState
         jf.close
       rescue
       end
-      arr = @job[:cands][@job[:cursor]]
-      key = @job[:eid].to_s + '|' + arr.join(',')
-      d = @dmcache[key]
-      if d == nil
-        d = equip_eval_hunt($game_actors[1], @job[:eid], @job[:ev], arr, @job[:slots])
-        @dmcache[key] = d if d != -1
-      end
-      @job[:res].push([arr, d])
-      @job[:cursor] += 1
-      if @job[:cursor] >= @job[:cands].size
-        begin
-          f = File.open(IPCDIR + '/dsh_resp.txt', 'wb')
-          f.write(@job[:id] + '|ok' + 10.chr)
-          @job[:res].each do |pair|
-            f.write(pair[0].map { |g| g == nil ? 0 : g }.join(',') + '|' + pair[1].to_s + 10.chr)
+      begin
+        arr = @job[:cands][@job[:cursor]]
+        _tag = (@job[:tags] || [])[@job[:cursor]].to_s
+        key = @job[:eid].to_s + '|' + arr.join(',') + '|' + _tag
+        d = @dmcache[key]
+        if d == nil
+          # 带技能标签（k<slot>_<id>）时，临时把技能放进 combo 再求值，结束后还原
+          _slot = -1
+          _sid = 0
+          begin
+            if _tag =~ /^k(\d+)_(\d+)$/
+              _slot = $1.to_i
+              _sid = $2.to_i
+            end
+          rescue
           end
-          f.close
+          _old = nil
+          _had = false
+          _was = nil
+          begin
+            if _slot >= 0 && _sid > 0
+              _was = $game_variables[183]
+              _cv = _was
+              if _cv == nil
+                _cv = []
+                $game_variables[183] = _cv
+              end
+              _old = _cv[_slot]
+              _had = true
+              _cv[_slot] = _sid
+              $game_variables[183] = _cv
+            end
+            d = equip_eval_hunt($game_actors[1], @job[:eid], @job[:ev], arr, @job[:slots])
+          ensure
+            begin
+              if _had
+                # 用保存下来的引用还原，不重新读取（避免中途被置 nil 时把整份技能表弄丢）
+                if _was == nil
+                  $game_variables[183] = []
+                else
+                  _was[_slot] = _old
+                  $game_variables[183] = _was
+                end
+              end
+            rescue
+            end
+          end
+          @dmcache[key] = d if d != -1
+        end
+        @job[:res].push([arr, d])
+        @job[:cursor] += 1
+        if @job[:cursor] >= @job[:cands].size
+          _body = @job[:id] + '|ok' + 10.chr
+          @job[:res].each do |pair|
+            _body = _body + pair[0].map { |g| g == nil ? 0 : g }.join(',') + '|' + pair[1].to_s + 10.chr
+          end
+          write_resp(_body)
+          @job = nil
+        end
+        return
+      rescue => e
+        begin
+          ef = File.open('dsh_opt_err.txt', 'ab')
+          ef.write(e.message.to_s + 10.chr)
+          ef.close
         rescue
         end
+        write_resp(@job[:id] + '|err' + 10.chr)
         @job = nil
+        return
       end
-      return
     end
     @opt_tick = (@opt_tick || 0) + 1
     if (@opt_tick % 10) == 0
@@ -1154,15 +1218,16 @@ module DshState
     return unless File.exist?(req)
     txt = ''
     begin
-      mt = File.mtime(req).to_i
-      return if mt == @opt_req_mt
-      @opt_req_mt = mt
       txt = File.read(req)
     rescue
       return
     end
+    # 用内容而不是 mtime 判重：mtime 只有秒级精度，连续两次求值会被当成同一请求丢掉
+    return if txt == @opt_req_last
+    @opt_req_last = txt
     parts = txt.strip.split('|')
     return if parts.size < 5
+    return if parts[4].to_s.strip == ''
     id = parts[0]
     eid = parts[2].to_i
     slots = parts[3].to_i
@@ -1178,12 +1243,7 @@ module DshState
       end
     end
     if target == nil
-      begin
-        f = File.open(IPCDIR + '/dsh_resp.txt', 'wb')
-        f.write(id + '|err|' + eid.to_s + 10.chr)
-        f.close
-      rescue
-      end
+      write_resp(id + '|err|' + eid.to_s + 10.chr)
       return
     end
     cands = []
@@ -1193,7 +1253,20 @@ module DshState
       cands.push(arr)
     end
     return if cands.size == 0
-    @job = {:id => id, :eid => eid, :ev => target, :slots => slots, :cands => cands, :cursor => 0, :res => []}
+    # parts[1] 是每个候选的技能标签（用 ; 分隔，空表示不带技能），与 cands 一一对应
+    tags = []
+    begin
+      tags = parts[1].to_s.split(';', -1)
+    rescue
+      tags = []
+    end
+    tags = [''] if tags.size == 0
+    while tags.size < cands.size
+      tags.push('')
+    end
+    tags = tags[0, cands.size]
+    @job = {:id => id, :eid => eid, :ev => target, :slots => slots,
+            :cands => cands, :tags => tags, :cursor => 0, :res => []}
   end
   def self.mob_steps
     px = $game_player.x

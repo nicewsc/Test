@@ -1788,32 +1788,47 @@ def _three_phase(st, events, cur, slots, quiet=True):
     except Exception:
         pass
 
-    # 让游戏裁决「模型最优 vs 当前」（含光环），结果才可信
+    # 让游戏裁决「模型最优 vs 当前」（含光环），结果才可信。
+    # 带技能的候选也送进去：注入端支持 k<slot>_<id> 标签，会临时改 combo 再求值。
+    _GEVAL = set()
     try:
         import ingame as _ig7
         _cur7 = ','.join(str(x) for x in cur[:slots])
         _rows7 = []
         for _e7, _b7, _i7, _d7, _t7 in rows:
             _cand7 = ','.join(str(x) for x in (_i7 or [])[:slots])
-            if _cand7 and _cand7 != _cur7 and not _t7:
-                _r7 = _ig7.eval_once(_e7, slots, [_cur7, _cand7], timeout=6.0)
-                if _r7:
-                    _gd7 = dict(_r7)
-                    _gcur7 = _gd7.get(_cur7)
-                    _gbest7 = _gd7.get(_cand7)
-                    if _eval_ok(_gcur7):
-                        _b7 = _gcur7
-                    if _eval_ok(_gbest7):
-                        _d7 = _gbest7
+            if _cand7:
+                _cur_d = None
+                _best_d = None
+                try:
+                    # 分开两次调用：带技能时两者 arr 可能相同，合在一次返回里会互相覆盖
+                    _r7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0)
+                    if _r7:
+                        _cur_d = _r7[0][1]
+                    _r8 = _ig7.eval_once(_e7, slots, [_cand7], tags=[_t7 or ''], timeout=6.0)
+                    if _r8:
+                        _best_d = _r8[0][1]
+                except Exception:
+                    pass
+                _ok_cur = _eval_ok(_cur_d)
+                _ok_best = _eval_ok(_best_d)
+                if _ok_cur:
+                    _b7 = _cur_d
+                if _ok_best:
+                    _d7 = _best_d
+                if _ok_cur and _ok_best:
+                    _GEVAL.add(_e7)
             _rows7.append((_e7, _b7, _i7, _d7, _t7))
         rows = _rows7
     except Exception:
         pass
-    # 第 6 列写事件 id：同一张图同一种怪的多个刷新点（evid 不同）共用 eid，
-    # 面板按「怪物 + 事件」匹配才不会串值；tag 为空也占一列，固定 6 列。
+    # 第 6 列事件 id、第 7 列「是否经游戏求值」：
+    # evid 让面板区分同种怪的不同刷新点；'g' 表示这行是游戏裁决过的（含光环），
+    # 面板据此决定要不要显示「最优 vs 当前」的差值。
     _evid_map = dict(events)
-    _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d' % (
-        e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0))
+    _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d|%s' % (
+        e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0),
+        'g' if e in _GEVAL else '')
         for e, b, i2, d2, t2 in rows))
     # 充能建议：带「充能」的装备，保留技能标签，分别试开/关
     try:

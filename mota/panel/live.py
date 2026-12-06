@@ -1158,7 +1158,10 @@ def gear_file_line(st, eid, cur_dmg, evid=None):
                         _pas = int(parts[6]) if len(parts) > 6 and parts[6].strip().lstrip("-").isdigit() else -1
                     except (TypeError, ValueError):
                         _pas = -1
-                    rows[int(parts[0])] = (int(parts[1]), [int(x) for x in parts[2].split(",") if x != ""], int(parts[3]), parts[4] if len(parts) > 4 else "", _rev, _pas)
+                    rows[int(parts[0])] = (int(parts[1]),
+                                           [int(x) for x in parts[2].split(",") if x != ""],
+                                           int(parts[3]), parts[4] if len(parts) > 4 else "",
+                                           _rev, _pas, parts[6] if len(parts) > 6 else "")
                 except Exception:
                     continue
     except Exception:
@@ -1182,12 +1185,15 @@ def gear_file_line(st, eid, cur_dmg, evid=None):
         return (1, "最优: 技能可解", "—", "", 2, tag)
     if d == -1 or d >= 9999999999999:
         return (0, "最优: 计算中…", "", "", 0, "")
-    # 降幅超过 70%（含负数）的推荐一律视为不可信，直接判当前已最优
+    # 降幅超过 70% 视为不可信——但只针对「模型算出来的值」。
+    # 第 7 列是 'g' 时这一行是游戏内求值的（含光环），降幅再大也可信。
+    _ge = (str(rec[6]) if len(rec) > 6 else '') == 'g'
     try:
-        if base is not None and 0 < base < 100000000 and d > 0 and d < base * 0.3:
+        if not _ge and base is not None and 0 < base < 100000000 and d > 0 and d < base * 0.3:
             return (0, "最优: 当前已最优", "", "", 0, "")
         # 结果里的基准值缺失/无效时，用面板当前伤害兜底做同样检查
-        if (base is None or base <= 0) and cur_dmg and cur_dmg > 0                 and d > 0 and d < cur_dmg * 0.3:
+        if (not _ge and (base is None or base <= 0) and cur_dmg and cur_dmg > 0
+                and d > 0 and d < cur_dmg * 0.3):
             return (0, "最优: 当前已最优", "", "", 0, "")
     except Exception:
         pass
@@ -1227,7 +1233,8 @@ def gear_file_line(st, eid, cur_dmg, evid=None):
             _prefix = "换被动 " + _prefix
     except (TypeError, ValueError):
         pass
-    return (1, _prefix + ": " + _label, str(d), _spark, ci_for(st, d), tag)
+    return (1, _prefix + ": " + _label, str(d), _spark, ci_for(st, d), tag,
+            (rec[6] if len(rec) > 6 else ""))
 
 
 def bestgear_line(st, eid, cur_dmg=None):
@@ -1509,7 +1516,10 @@ def analyse(st):
         # 光环怪的「当前伤害」来自地图红字（含光环），而「最优」是模型值（不含光环），
         # 两者相减没有意义，会把差值放大成好几千 → 不显示差值，并在标签上注明
         _aura = bool(sk) and any(t == '光环' for (_n, t) in sk)
-        if bg and _aura and eid in exact:
+        _geval = (str(bg[6]) if len(bg) > 6 else '') == 'g'
+        # 只有在「有具体推荐数值、且该数值不是游戏裁决来的」时才提示未含光环；
+        # 「当前已最优」「未计算」这种没有数值的行不要加这句
+        if bg and _aura and eid in exact and not _geval and str(bg[2]).strip():
             try:
                 _b = list(bg)
                 if len(_b) >= 4:
