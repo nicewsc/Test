@@ -5,11 +5,14 @@
     pythonw overlay.py --off    # 关闭
 """
 
+import ctypes
 import json
 import os
 import signal
 import sys
 import time
+
+from ctypes import wintypes
 
 try:
     import tkinter as tk
@@ -20,9 +23,59 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-GAME = os.environ.get('MOTA_GAME') or r'C:\Users\wsc\Desktop\MagicTower'
+try:
+    import paths as _paths
+    GAME = _paths.game_dir()
+except Exception:
+    GAME = os.environ.get('MOTA_GAME') or r'C:\Users\wsc\Desktop\MagicTower'
 NEXT = os.path.join(GAME, 'dsh_next.txt')
 PID = os.path.join(HERE, 'overlay.pid')
+
+
+_user32 = ctypes.windll.user32
+_kernel32 = ctypes.windll.kernel32
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def _fg_pid():
+    """当前前台窗口的进程 id；拿不到返回 0。"""
+    hwnd = _user32.GetForegroundWindow()
+    if not hwnd:
+        return 0
+    pid = wintypes.DWORD(0)
+    _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return int(pid.value)
+
+
+def _image_path(pid):
+    if pid <= 0:
+        return ''
+    h = _kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ''
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(buf))
+        if not _kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return ''
+        return buf.value
+    finally:
+        _kernel32.CloseHandle(h)
+
+
+def _should_show():
+    """只有「面板自己」或「主游戏窗口」在前台时才显示。
+
+    用户在别的桌面/别的程序里工作时，置顶面板不该挡路。
+    计算副本（helper\\calc\\Game.exe）不算，避免它把面板叫出来。
+    """
+    pid = _fg_pid()
+    if pid == os.getpid():
+        return True
+    path = _image_path(pid).lower()
+    if not path.endswith('game.exe'):
+        return False
+    return 'helper\\calc' not in path and 'helper/calc' not in path
 
 COLORS = {
     'H': '#7fd4ff',
@@ -94,7 +147,10 @@ class Overlay:
             wgt.bind('<Button-3>', lambda e: self.root.destroy())
 
         self.last = None
+        self._hidden = False
+        self._born = time.time()
         self._tick()
+        self._vis_tick()
 
     def _start_drag(self, e):
         self._drag = (e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y())
@@ -170,6 +226,27 @@ class Overlay:
             self.last = sig
             self._render(lines)
         self.root.after(400, self._tick)
+
+    def _vis_tick(self):
+        """只在前台是「面板自己」或「主游戏」时显示；切到别的程序/桌面就隐藏。"""
+        try:
+            show = _should_show()
+        except Exception:
+            show = True
+        # 启动后 3 秒内总是显示，避免刚启动时前台还没轮到游戏就消失
+        if time.time() - self._born < 3.0:
+            show = True
+        if show and self._hidden:
+            self.root.deiconify()
+            try:
+                self.root.attributes('-topmost', True)
+            except tk.TclError:
+                pass
+            self._hidden = False
+        elif not show and not self._hidden:
+            self.root.withdraw()
+            self._hidden = True
+        self.root.after(400, self._vis_tick)
 
 
 def _single_instance():

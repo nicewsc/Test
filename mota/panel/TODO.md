@@ -134,6 +134,11 @@
 · ⚠️ 观察（待确认）：dsh_gear.txt 给 191 的最优是 1698（k0_229），但面板 G 行显示
   「最优: 当前已最优」。疑似 live.py 走的是 st['bestgear']（游戏自带导出）分支，
   与我们的 gear 行不一致；不影响计算，但会让人以为没得换
+
+· ✅ 面板跟随前台：overlay 只在「面板自己」或「主游戏」在前台时显示，
+  切到其它程序/其它桌面 400ms 内自动隐藏；拖动面板时不会自己消失
+  实现：ctypes 取前台窗口 → pid → QueryFullProcessImageNameW，排除 helper\calc 的计算副本
+  同时把 overlay 里写死的游戏路径换成 paths.game_dir()
 ```
 
 ### P1 · 便携与部署（换设备前必须解决）
