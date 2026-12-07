@@ -1932,6 +1932,93 @@ class Scene_Map
     DshState.tick
   end
 end
+
+# ---- 击杀记录 ----
+# 怪物死亡会走 Game_Event#delete（定义在「怪物受伤处理」里），进去时
+# $game_variables[395][地图][事件] 还留着这只怪累计吃到的伤害，正好作为「实际打掉多少」。
+module DshKill
+  def self.record(ev)
+    return if ev == nil
+    begin
+      return if ev.enemy_hp > 0
+    rescue
+      return
+    end
+    eid = 0
+    begin
+      eid = ev.enemy_id.to_i
+    rescue
+      eid = 0
+    end
+    return if eid <= 0
+    begin
+      a = $game_actors[1]
+      nm = ''
+      begin
+        nm = (ev.event != nil ? ev.event.name : ev.name).to_s
+      rescue
+        nm = ''
+      end
+      e = nil
+      begin
+        e = $data_enemies[eid]
+      rescue
+      end
+      maxhp = (e != nil ? e.maxhp.to_i : 0)
+      dealt = 0
+      begin
+        dealt = $game_variables[395][$game_map.map_id][ev.id].to_i
+      rescue
+      end
+      atk = ''
+      pdef = ''
+      begin
+        atk = a.atk.to_s
+      rescue
+        atk = 'ERR'
+      end
+      begin
+        pdef = a.pdef.to_s
+      rescue
+        pdef = 'ERR'
+      end
+      pw = ''
+      begin
+        pw = [a.power1, a.power2, a.power3].join('/')
+      rescue
+        pw = ''
+      end
+      eq = ''
+      begin
+        eq = a.equip_id.to_a.join(',')
+      rescue
+        eq = ''
+      end
+      line = [Time.now.strftime('%m-%d %H:%M:%S'), $game_map.map_id.to_s,
+              ev.id.to_s, eid.to_s, nm, maxhp.to_s, dealt.to_s,
+              a.level.to_s, eq, atk, pdef, pw].join("\t")
+      f = File.open('helper/io/dsh_kills.jsonl', 'ab')
+      f.write(line + 10.chr)
+      f.close
+    rescue
+    end
+  end
+end
+begin
+  class Game_Event
+    if method_defined?(:delete) && !method_defined?(:dsh_orig_delete)
+      alias dsh_orig_delete delete
+      def delete
+        begin
+          DshKill.record(self)
+        rescue
+        end
+        dsh_orig_delete
+      end
+    end
+  end
+rescue
+end
 '''
 
 

@@ -1172,6 +1172,40 @@ def _hunt_varies(eid):
     return len(sigs) > 1
 
 
+_KILL_CACHE = {'key': None, 'last': {}}
+
+
+def _last_kills():
+    """eid -> 最近一次击杀记录（读 dsh_kills.jsonl 尾部，按 mtime+size 缓存）。
+
+    行格式：时间\\t地图\\t事件id\\teid\\t名字\\t最大生命\\t累计伤害\\t等级\\t装备\\t攻击\\t防御\\t三维
+    """
+    path = os.path.join(IO, 'dsh_kills.jsonl')
+    try:
+        stt = os.stat(path)
+        key = (stt.st_mtime, stt.st_size)
+    except OSError:
+        _KILL_CACHE['key'] = None
+        _KILL_CACHE['last'] = {}
+        return {}
+    if _KILL_CACHE['key'] == key:
+        return _KILL_CACHE['last']
+    last = {}
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                p = line.rstrip('\n').split('\t')
+                if len(p) < 7 or not p[3].isdigit():
+                    continue
+                last[int(p[3])] = {'time': p[0], 'map': p[1], 'evid': p[2],
+                                   'name': p[4], 'maxhp': p[5], 'dealt': p[6]}
+    except OSError:
+        pass
+    _KILL_CACHE['key'] = key
+    _KILL_CACHE['last'] = last
+    return last
+
+
 def gear_file_line(st, eid, cur_dmg, evid=None):
     path = os.path.join(IO, "dsh_gear.txt")
     try:
@@ -1528,14 +1562,18 @@ def analyse(st):
                            else verdict_of(dmg, hp, maxhp, (DB["Enemies"][eid] or {}).get("atk"), dfn))
         lines.append("M|%s|%s|%s|%d|%s" % (nm, dt, v, ci, mana_suffix(exact, eid)))
         sk = SKILLS.get(str(eid))
+        _parts = []
         if sk:
-            _parts = []
             for _type in ("光环", "召唤", "主动", "支援", "被动", "???"):
                 _names2 = [n for (n, t) in sk if t == _type]
                 if _names2:
                     _parts.append(_type + "：" + "/".join(_names2[:3]))
-            if _parts:
-                lines.append("S|" + "  ".join(_parts))
+        _kill = _last_kills().get(int(eid))
+        if _kill is not None and _kill.get('time'):
+            _hm = _kill['time'][6:11].strip()
+            _parts.append("上次击杀 " + _hm if _hm else "上次击杀过")
+        if _parts:
+            lines.append("S|" + "  ".join(_parts))
         _ev = ev_pos.get(tuple(mpos)) if isinstance(mpos, (tuple, list)) else None
         try:
             with open(os.path.join(IO, 'dsh_passive.txt'), encoding='utf-8', errors='replace') as _pf:
