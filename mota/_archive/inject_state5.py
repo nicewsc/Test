@@ -339,16 +339,6 @@ module DshState
     end
     Enemy_property.new(_gw, 0, _r).got_damage
   end
-  def self.eval_dbg(line)    begin
-      p = 'helper/io/dsh_eval_dbg.txt'
-      sz = File.size?(p)
-      File.delete(p) if sz != nil && sz > 200000
-      f = File.open(p, 'ab')
-      f.write(line.to_s + 10.chr)
-      f.close
-    rescue
-    end
-  end
   def self.equip_eval_hunt(a, eid, ev, arr, slots)
     # 与地图红字一致：先取猎手/光环参数
     hunt = nil
@@ -395,24 +385,6 @@ module DshState
       d = -1
       _br = 'ERR ' + ($!.message.to_s rescue '')
     ensure
-      begin
-        _extra = ''
-        begin
-          if ($floorenemies || []).include?(eid)
-            _idx = $floorenemies.index(eid)
-            _real = ($fledam || [])[_idx]
-            _extra = 'real=' + _real.to_s + ' idx=' + _idx.to_s +
-                     ' v375=' + ($game_variables[375] || []).inspect[0, 40] +
-                     ' v374=' + ($game_variables[374] || []).inspect[0, 60] +
-                     ' n139=' + ($game_variables[139] || []).size.to_s
-          end
-        rescue
-          _extra = 'extraERR'
-        end
-        eval_dbg([eid, ev.id, (floor_enemy?(eid) ? 1 : 0), hunt == nil ? '-' : hunt.to_s[0, 40].gsub(10.chr, ' '),
-                  _br, d, _extra].join('|'))
-      rescue
-      end
       restore_state(a, s)
     end
     d
@@ -2144,16 +2116,6 @@ begin
               _res.each { |_k, _v| _m[_k] = _v if _v != nil }
             end
             $dsh_hunt_rec = _m
-            begin
-              if _m.size > 0
-                _out = []
-                _m.each { |_k, _v| _out.push(_k.to_s + "\t" + _v.inspect) }
-                _f = File.open('helper/io/dsh_hunt_rec.txt', 'wb')
-                _f.write(_out.join(10.chr))
-                _f.close
-              end
-            rescue
-            end
           end
         rescue
         end
