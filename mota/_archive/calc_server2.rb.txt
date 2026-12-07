@@ -670,12 +670,16 @@ def process_request(cache)
             buf.push('v192=' + $game_variables[192].to_s)
             buf.push('v232=' + $game_variables[232].inspect.to_s)
             begin
-              buf.push('mstates=' + $game_actors[1].states.inspect.to_s)
-              buf.push('matk=' + $game_actors[1].atk.to_s)
-              buf.push('mdefv=' + $game_actors[1].pdef.to_s)
-              buf.push('mmiss=' + $game_actors[1].miss.to_s)
+              _ac = $game_actors[1]
+              buf.push('mstates=' + _ac.states.inspect.to_s)
             rescue
             end
+            # 三维属性（升级后的分配点）：逐项 rescue，避免一项失败吞掉其它
+            begin; buf.push('str=' + _ac.str.inspect); rescue; buf.push('str=ERR'); end
+            begin; buf.push('dex=' + _ac.dex.inspect); rescue; buf.push('dex=ERR'); end
+            begin; buf.push('int=' + _ac.int.inspect); rescue; buf.push('int=ERR'); end
+            begin; buf.push('agi=' + _ac.agi.inspect); rescue; buf.push('agi=ERR'); end
+            begin; buf.push('lvl=' + _ac.level.inspect); rescue; buf.push('lvl=ERR'); end
             buf.push('v292=' + $game_variables[292].to_s)
           rescue
           end
