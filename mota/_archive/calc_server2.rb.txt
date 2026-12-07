@@ -193,6 +193,13 @@ def load_world
   $game_party = data[:party]
   $game_variables = data[:vars]
   $game_switches = data[:switches]
+  # 支援技能列表（被动修正，如技能 92 直接乘魔法伤害；不占回合）。
+  # 由怪物技能预处理在实机里生成，计算副本拿不到，只能靠快照带过来。
+  begin
+    $supskill = data[:supskill].is_a?(Array) ? data[:supskill] : []
+  rescue
+    $supskill = []
+  end
   if data[:self_switches] != nil
     $game_self_switches = data[:self_switches]
   else

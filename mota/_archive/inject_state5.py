@@ -1545,7 +1545,7 @@ module DshState
   end
   def self.dump_world
     begin
-      sig = $game_map.map_id.to_s + '|' + $game_actors[1].equip_id.to_a.join(',') + '|' + $game_actors[1].str.to_s + '|' + $game_actors[1].dex.to_s + '|' + ($game_actors[1].hp / (($game_actors[1].maxhp / 500) > 5 ? ($game_actors[1].maxhp / 500) : 5)).to_s + '|K' + (($game_variables[183] || []).join(',')).to_s + '|A' + $game_variables[130].to_s + '|M' + (($game_variables[395].is_a?(Hash) && $game_variables[395][$game_map.map_id]) ? $game_variables[395][$game_map.map_id].size.to_s : '0') + '|S' + $game_variables[163].to_s + '|T' + $game_variables[292].to_s + '|U' + (($game_actors[1].states || []).join(',')) + '|B' + ($game_variables[232].is_a?(Array) ? $game_variables[232].map { |b| b[0].to_s + ':' + b[2].to_s }.join(',') : '0') + '|Q' + ($game_variables[192] || 0).to_s + '|V' + ($game_variables[193].is_a?(Array) ? $game_variables[193].map { |x| (x.is_a?(Array) ? x.join('-') : x.to_s) }.join(',') : '0') + '|W' + ($game_variables[226].is_a?(Array) ? $game_variables[226].inspect[0,199].to_s : $game_variables[226].to_s) + '|Y' + ($game_variables[181].is_a?(Array) ? $game_variables[181].inspect[0,199].to_s : '0')
+      sig = $game_map.map_id.to_s + '|' + $game_actors[1].equip_id.to_a.join(',') + '|' + $game_actors[1].str.to_s + '|' + $game_actors[1].dex.to_s + '|' + ($game_actors[1].hp / (($game_actors[1].maxhp / 500) > 5 ? ($game_actors[1].maxhp / 500) : 5)).to_s + '|K' + (($game_variables[183] || []).join(',')).to_s + '|A' + $game_variables[130].to_s + '|M' + (($game_variables[395].is_a?(Hash) && $game_variables[395][$game_map.map_id]) ? $game_variables[395][$game_map.map_id].size.to_s : '0') + '|S' + $game_variables[163].to_s + '|T' + $game_variables[292].to_s + '|U' + (($game_actors[1].states || []).join(',')) + '|B' + ($game_variables[232].is_a?(Array) ? $game_variables[232].map { |b| b[0].to_s + ':' + b[2].to_s }.join(',') : '0') + '|Q' + ($game_variables[192] || 0).to_s + '|V' + ($game_variables[193].is_a?(Array) ? $game_variables[193].map { |x| (x.is_a?(Array) ? x.join('-') : x.to_s) }.join(',') : '0') + '|W' + ($game_variables[226].is_a?(Array) ? $game_variables[226].inspect[0,199].to_s : $game_variables[226].to_s) + '|Y' + ($game_variables[181].is_a?(Array) ? $game_variables[181].inspect[0,199].to_s : '0') + '|Z' + (($supskill || []).inspect[0,120].to_s)
       return if @dump_sig == sig && (Time.now.to_i - (@dump_time || 0) < 15)
     @dump_time = Time.now.to_i
       @dump_sig = sig
@@ -1573,6 +1573,13 @@ module DshState
   rescue
   end
   data[:v130] = $game_variables[130]
+  begin
+    # 支援技能（被动修正，不占回合）。实机由怪物技能预处理生成，
+    # 计算副本自己不会算，所以随快照带过去。
+    data[:supskill] = ($supskill || [])
+  rescue
+    data[:supskill] = []
+  end
   begin
     data[:new_map] = $new_map
   rescue
