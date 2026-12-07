@@ -1888,6 +1888,22 @@ def _three_phase(st, events, cur, slots, quiet=True):
                         _b7 = _r7[0][1]
                 except Exception:
                     pass
+            # 可信度闸：有些怪（领域怪/猎手怪）的红字走 $floorenemies+$fledam，
+            # 求值走的是 Enemy_property.new(eid,evid)，两条路不一样，求值会系统性偏低。
+            # 用「当前装备」求一次和红字对比，差太多说明这条路对这只怪不适用，整行丢掉，
+            # 面板显示「仅近处计算」而不是给出错得离谱的推荐。
+            if _cur7 and _eval_ok(base.get(_e7)):
+                _ok_cur7 = True
+                try:
+                    _rc7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0)
+                    if _rc7 and _eval_ok(_rc7[0][1]):
+                        _bv = float(base.get(_e7))
+                        if abs(_rc7[0][1] - _bv) > max(1.0, abs(_bv) * 0.2):
+                            _ok_cur7 = False
+                except Exception:
+                    pass
+                if not _ok_cur7:
+                    continue
             if _cand7:
                 _best_d = None
                 try:
