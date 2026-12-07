@@ -305,7 +305,10 @@ def _log(msg):
 
 
 CACHE_SCHEMA = 'V4'
-CACHE_MAX_BYTES = 4 * 1024 * 1024
+# 阈值要和计算端自己的裁剪线（8MB / 40000 行）对齐，否则会白丢历史命中率。
+# 2026-12-07：从 4MB 提到 16MB（原来一过 4MB 就砍到 2 万行，直接从 7.5 万掉到 2 万）。
+CACHE_MAX_BYTES = 16 * 1024 * 1024
+CACHE_KEEP_LINES = 60000
 
 
 def _cache_guard():
@@ -334,7 +337,7 @@ def _cache_guard():
             except OSError:
                 pass
             with open(path, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(good[-20000:]))
+                f.write('\n'.join(good[-CACHE_KEEP_LINES:]))
             _log('cache guard: kept %d, dropped %d (size %.1fMB)'
                  % (len(good), bad, size / 1048576.0))
     except OSError:
