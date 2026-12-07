@@ -1,4 +1,4 @@
-﻿"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
+"""枚举当前地图怪物的最优配装（按事件上下文），写出 dsh_gear.txt。"""
 
 import json
 import os
@@ -531,7 +531,7 @@ def build_combos(st):
                     if not dup_ok(c, _allow):
                         continue
                     _push(c)
-            # 加权前 200（代理权重，只作兜底填充）
+            # 加权兜底填充（组合爆炸时才走到这里；上限收小一点，双持白名单会让组合数翻倍）
             _pool = sorted([i for i in items if i], key=lambda i: _w.get(i, 0.0))
             _k = min(len(_pool), max(slots + 6, 12))
             _pool = _pool[:_k]
@@ -539,9 +539,9 @@ def build_combos(st):
             for c in itertools.combinations(_pool, slots):
                 _cands.append((sum(_w.get(i, 0.0) for i in c), list(c)))
             _cands.sort(key=lambda t: t[0])
-            for _sc, c in _cands[:200]:
+            for _sc, c in _cands[:120]:
                 _push(c)
-            combos = _prio[:200]
+            combos = _prio[:120]
     # 首格锁定开关：用户开着时，只保留首格不变的组合
     try:
         if first_locked() and slots >= 2:
@@ -1842,35 +1842,26 @@ def _three_phase(st, events, cur, slots, quiet=True):
     except Exception:
         pass
 
-    # 让游戏裁决「模型最优 vs 当前」（含光环），结果才可信。
-    # 带技能的候选也送进去：注入端支持 k<slot>_<id> 标签，会临时改 combo 再求值。
+    # 让游戏裁决「推荐值」（含光环）。带技能的候选也送进去：
+    # 注入端支持 k<slot>_<id> 标签，会临时改 combo 再求值。
+    # 「当前伤害」不再重复求值——它已经由 dsh_mobcur（地图红字本体）拿到，
+    # 这里的 rows 里 base 就是那个值，再算一次纯属浪费（每只怪省一次往返）。
     _GEVAL = set()
     try:
         import ingame as _ig7
-        _cur7 = ','.join(str(x) for x in cur[:slots])
         _rows7 = []
         for _e7, _b7, _i7, _d7, _t7 in rows:
             _cand7 = ','.join(str(x) for x in (_i7 or [])[:slots])
             if _cand7:
-                _cur_d = None
                 _best_d = None
                 try:
-                    # 分开两次调用：带技能时两者 arr 可能相同，合在一次返回里会互相覆盖
-                    _r7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0)
-                    if _r7:
-                        _cur_d = _r7[0][1]
                     _r8 = _ig7.eval_once(_e7, slots, [_cand7], tags=[_t7 or ''], timeout=6.0)
                     if _r8:
                         _best_d = _r8[0][1]
                 except Exception:
                     pass
-                _ok_cur = _eval_ok(_cur_d)
-                _ok_best = _eval_ok(_best_d)
-                if _ok_cur:
-                    _b7 = _cur_d
-                if _ok_best:
+                if _eval_ok(_best_d):
                     _d7 = _best_d
-                if _ok_cur and _ok_best:
                     _GEVAL.add(_e7)
             _rows7.append((_e7, _b7, _i7, _d7, _t7))
         rows = _rows7
