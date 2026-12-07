@@ -688,6 +688,10 @@ def process_request(cache)
               buf.push('piv=' + ['@power1', '@power2', '@power3'].map { |iv| iv + '=' + _ac.instance_variable_get(iv).inspect }.join(','))
             rescue
             end
+            begin
+              buf.push('supskill=' + ($supskill || []).inspect[0, 240])
+            rescue
+            end
             buf.push('v292=' + $game_variables[292].to_s)
           rescue
           end
