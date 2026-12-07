@@ -114,15 +114,22 @@ def main():
                     last_pos = _pos
                     time.sleep(0.2)
                     continue
-                # 当前伤害独立刷新（每 1 秒一次，不等完整计算）
+                # 当前伤害独立刷新：只在「会影响伤害的输入」变化时才重算。
+                # 之前每秒都算一次（9 只怪 → 每秒 9 次求值），求值端点被塞满，
+                # 超时就退回别的来源，表现就是「伤害会飘」。
                 try:
                     if time.time() - globals().get('_last_emit', 0) > 1.0:
-                        globals()['_last_emit'] = time.time()
-                        _ev = gear_calc.monster_events(st)
-                        _cur = [int(x) for x in (st.get('equips') or [])]
-                        _sl = int(st.get('slots') or 2)
-                        if _ev:
-                            gear_calc._emit_current(st, _ev, _cur, _sl)
+                        _esig = (st.get('map'), tuple(st.get('equips') or []),
+                                 st.get('level'), st.get('atk'), st.get('defv'),
+                                 st.get('slots'), st.get('x'), st.get('y'))
+                        if _esig != globals().get('_emit_sig'):
+                            globals()['_emit_sig'] = _esig
+                            globals()['_last_emit'] = time.time()
+                            _ev = gear_calc.monster_events(st)
+                            _cur = [int(x) for x in (st.get('equips') or [])]
+                            _sl = int(st.get('slots') or 2)
+                            if _ev:
+                                gear_calc._emit_current(st, _ev, _cur, _sl)
                 except Exception:
                     pass
                 if time.time() - last_run > 30 and not os.path.exists(
