@@ -2013,7 +2013,44 @@ end
 # $game_variables[395][地图][事件] 还留着这只怪累计吃到的伤害，正好作为「实际打掉多少」。
 module DshKill
   def self.record(ev)
-    return if ev == nil
+    # 探针：先记一行「钩子被调用」，再判断能不能记录。
+    # 这样能区分「delete 没被调用」和「调用了但被某个判断挡下」。
+    _why = ''
+    begin
+      if ev == nil
+        _why = 'nil'
+      else
+        _hp = nil
+        begin
+          _hp = ev.enemy_hp
+        rescue
+          _why = 'hp_err'
+        end
+        if _why == ''
+          if _hp.to_i > 0
+            _why = 'alive=' + _hp.to_s
+          else
+            _eid2 = 0
+            begin
+              _eid2 = ev.enemy_id.to_i
+            rescue
+              _why = 'eid_err'
+            end
+            _why = 'eid0' if _why == '' && _eid2 <= 0
+          end
+        end
+      end
+    rescue
+      _why = 'outer'
+    end
+    begin
+      _f = File.open('helper/io/dsh_kill_probe.txt', 'ab')
+      _f.write(Time.now.strftime('%m-%d %H:%M:%S') + '|ev=' +
+               (ev == nil ? 'nil' : ev.id.to_s) + '|' + _why + 10.chr)
+      _f.close
+    rescue
+    end
+    return if _why != ''
     begin
       return if ev.enemy_hp > 0
     rescue
