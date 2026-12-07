@@ -1139,21 +1139,37 @@ def _surrogate_preview_label(st, cur_dmg):
         return (0, "预估: %s" % names, "", "", 0, "")
     return (0, "预估: %s  ≈%d" % (names, est), "", "", 0, "")
 
-_HUNT_CACHE = {'at': 0.0, 'val': False}
+_HUNT_CACHE = {'at': 0.0, 'sigs': {}}
 
 
-def _hunt_active():
-    """dsh_hunt.txt 是否非空（有按事件变化的猎手/光环参数）。5 秒缓存，避免频繁 stat。"""
+def _hunt_signatures():
+    """eid -> 该 eid 所有刷新点的 hunt/光环参数集合（5 秒缓存）。
+
+    dsh_hunt.txt 每行是 `eid\\thunt字符串`，同一 eid 的多个刷新点会有多行。
+    集合大小 > 1 说明这个 eid 各刷新点参数不同，结果不能复用。
+    """
     now = time.time()
     if now - _HUNT_CACHE['at'] < 5.0:
-        return _HUNT_CACHE['val']
+        return _HUNT_CACHE['sigs']
+    sigs = {}
     try:
-        v = os.path.getsize(os.path.join(IO, 'dsh_hunt.txt')) > 0
+        with open(os.path.join(IO, 'dsh_hunt.txt'), encoding='utf-8', errors='replace') as f:
+            for line in f:
+                parts = line.rstrip('\n').split('\t')
+                if len(parts) < 2 or not parts[0].strip().isdigit():
+                    continue
+                sigs.setdefault(str(int(parts[0])), set()).add(parts[1].strip())
     except OSError:
-        v = False
+        pass
     _HUNT_CACHE['at'] = now
-    _HUNT_CACHE['val'] = v
-    return v
+    _HUNT_CACHE['sigs'] = sigs
+    return sigs
+
+
+def _hunt_varies(eid):
+    """这个 eid 的各刷新点参数是否不同（不同才必须严格按 evid 匹配）。"""
+    sigs = _hunt_signatures().get(str(int(eid))) or set()
+    return len(sigs) > 1
 
 
 def gear_file_line(st, eid, cur_dmg, evid=None):
@@ -1187,7 +1203,7 @@ def gear_file_line(st, eid, cur_dmg, evid=None):
     # 同种怪可能有多个刷新点（evid 不同）：只有当「按事件变化的参数」存在时才必须严丝合缝，
     # 否则（例如 dsh_hunt.txt 为空、光环是全局的）各刷新点的数值本来就一样，可以复用
     if (rec is not None and evid and len(rec) > 4 and rec[4]
-            and int(rec[4]) != int(evid) and _hunt_active()):
+            and int(rec[4]) != int(evid) and _hunt_varies(eid)):
         rec = None
     if rec is None:
         # 只有最近的几只怪会预算最优，远处的没有行是正常的
