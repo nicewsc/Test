@@ -295,6 +295,50 @@ module DshState
     rescue
     end
   end
+  def self.floor_enemy?(eid)
+    begin
+      return ($floorenemies || []).include?(eid)
+    rescue
+      return false
+    end
+  end
+  def self.floor_damage(eid)
+    # 复刻 EnemyReady.refresh 里领域怪红字的算法：
+    #   gw = [eid] + $game_variables[374]（基恩载具，若 375 非空）
+    #   result 来自 $game_variables[139] 里与该怪元素克制匹配的条目
+    #   Enemy_property.new(gw, 0, result).got_damage
+    _gw = [eid]
+    begin
+      _gw += $game_variables[374] if $game_variables[375] != []
+    rescue
+    end
+    _r = []
+    begin
+      _seen = {}
+      for qi in ($game_variables[139] || [])
+        next if qi == nil || qi[0] == 213
+        _ev = nil
+        begin
+          _ev = $game_map.events[qi[1]]
+        rescue
+        end
+        next if _ev == nil
+        _nm = ''
+        begin
+          _nm = (_ev.event != nil ? _ev.event.name : _ev.name).to_s
+        rescue
+          _nm = ''
+        end
+        next if _nm.split('怪物')[1].to_i != eid
+        next if $data_enemies[eid].element_ranks[qi[0]] != 1
+        next if _seen[[qi[0], eid]] != nil
+        _seen[[qi[0], eid]] = 1
+        _r.push([qi[0], qi[4]])
+      end
+    rescue
+    end
+    Enemy_property.new(_gw, 0, _r).got_damage
+  end
   def self.equip_eval_hunt(a, eid, ev, arr, slots)
     # 与地图红字一致：先取猎手/光环参数
     hunt = nil
@@ -316,7 +360,10 @@ module DshState
         a.equip(i, val) if cur != val
         i += 1
       end
-      if hunt == nil
+      if floor_enemy?(eid)
+        # 领域怪：红字走 $floorenemies/$fledam，必须复刻那条构造才对得上
+        d = floor_damage(eid)
+      elsif hunt == nil
         d = Enemy_property.new(heid, ev.id).got_damage
       else
         sign = hunt.index('|')
