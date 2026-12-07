@@ -339,8 +339,7 @@ module DshState
     end
     Enemy_property.new(_gw, 0, _r).got_damage
   end
-  def self.eval_dbg(line)
-    begin
+  def self.eval_dbg(line)    begin
       p = 'helper/io/dsh_eval_dbg.txt'
       sz = File.size?(p)
       File.delete(p) if sz != nil && sz > 200000
@@ -355,9 +354,14 @@ module DshState
     hunt = nil
     heid = eid
     begin
-      _res, _ere = EnemyReady.hunter_damage
-      hunt = _res[ev.id]
-      heid = _ere[ev.id] || eid
+      # 优先用显伤那次 hunter_damage 的记录（同源）；拿不到再现场调一次
+      if $dsh_hunt_rec != nil && $dsh_hunt_rec[ev.id] != nil
+        hunt = $dsh_hunt_rec[ev.id]
+      else
+        _res, _ere = EnemyReady.hunter_damage
+        hunt = _res[ev.id]
+        heid = _ere[ev.id] || eid
+      end
     rescue
     end
     s = snap_state(a)
@@ -371,14 +375,7 @@ module DshState
         a.equip(i, val) if cur != val
         i += 1
       end
-      if floor_enemy?(eid)
-        # 领域怪：红字走 $floorenemies/$fledam，必须复刻那条构造才对得上
-        d = floor_damage(eid)
-        _br = 'floor'
-      elsif hunt == nil
-        d = Enemy_property.new(heid, ev.id).got_damage
-        _br = 'plain'
-      else
+      if hunt != nil
         sign = hunt.index('|')
         if sign == nil
           d = Enemy_property.new(hunt, ev.id).got_damage
@@ -386,6 +383,13 @@ module DshState
           d = Enemy_property.new(hunt[0, sign], ev.id, hunt[sign + 1, hunt.size - sign - 1]).got_damage
         end
         _br = 'hunt'
+      elsif floor_enemy?(eid)
+        # 领域怪：红字走 $floorenemies/$fledam，必须复刻那条构造才对得上
+        d = floor_damage(eid)
+        _br = 'floor'
+      else
+        d = Enemy_property.new(heid, ev.id).got_damage
+        _br = 'plain'
       end
     rescue
       d = -1
@@ -2113,6 +2117,47 @@ begin
         rescue
         end
         dsh_orig_delete
+      end
+    end
+  end
+rescue
+end
+
+# ---- 猎手/光环参数快照 ----
+# EnemyReady.hunter_damage 的返回值依赖 $game_variables[190]/[375]，
+# 显伤刷新时拿得到、我们求值时可能已经变了。这里把每次返回值记下来，
+# 求值优先用这份记录，和显伤保持同源。
+$dsh_hunt_rec = {}
+begin
+  class << EnemyReady
+    if method_defined?(:hunter_damage) && !method_defined?(:dsh_orig_hunter_damage)
+      alias dsh_orig_hunter_damage hunter_damage
+      def hunter_damage
+        _r = dsh_orig_hunter_damage
+        begin
+          if _r.is_a?(Array) && _r[0] != nil
+            _res = _r[0]
+            _m = {}
+            if _res.is_a?(Array)
+              _res.each_with_index { |_v, _i| _m[_i] = _v if _v != nil }
+            elsif _res.is_a?(Hash)
+              _res.each { |_k, _v| _m[_k] = _v if _v != nil }
+            end
+            $dsh_hunt_rec = _m
+            begin
+              if _m.size > 0
+                _out = []
+                _m.each { |_k, _v| _out.push(_k.to_s + "\t" + _v.inspect) }
+                _f = File.open('helper/io/dsh_hunt_rec.txt', 'wb')
+                _f.write(_out.join(10.chr))
+                _f.close
+              end
+            rescue
+            end
+          end
+        rescue
+        end
+        _r
       end
     end
   end
