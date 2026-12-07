@@ -392,8 +392,21 @@ module DshState
       _br = 'ERR ' + ($!.message.to_s rescue '')
     ensure
       begin
+        _extra = ''
+        begin
+          if ($floorenemies || []).include?(eid)
+            _idx = $floorenemies.index(eid)
+            _real = ($fledam || [])[_idx]
+            _extra = 'real=' + _real.to_s + ' idx=' + _idx.to_s +
+                     ' v375=' + ($game_variables[375] || []).inspect[0, 40] +
+                     ' v374=' + ($game_variables[374] || []).inspect[0, 60] +
+                     ' n139=' + ($game_variables[139] || []).size.to_s
+          end
+        rescue
+          _extra = 'extraERR'
+        end
         eval_dbg([eid, ev.id, (floor_enemy?(eid) ? 1 : 0), hunt == nil ? '-' : hunt.to_s[0, 40].gsub(10.chr, ' '),
-                  _br, d].join('|'))
+                  _br, d, _extra].join('|'))
       rescue
       end
       restore_state(a, s)
