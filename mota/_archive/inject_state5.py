@@ -339,6 +339,17 @@ module DshState
     end
     Enemy_property.new(_gw, 0, _r).got_damage
   end
+  def self.eval_dbg(line)
+    begin
+      p = 'helper/io/dsh_eval_dbg.txt'
+      sz = File.size?(p)
+      File.delete(p) if sz != nil && sz > 200000
+      f = File.open(p, 'ab')
+      f.write(line.to_s + 10.chr)
+      f.close
+    rescue
+    end
+  end
   def self.equip_eval_hunt(a, eid, ev, arr, slots)
     # 与地图红字一致：先取猎手/光环参数
     hunt = nil
@@ -363,8 +374,10 @@ module DshState
       if floor_enemy?(eid)
         # 领域怪：红字走 $floorenemies/$fledam，必须复刻那条构造才对得上
         d = floor_damage(eid)
+        _br = 'floor'
       elsif hunt == nil
         d = Enemy_property.new(heid, ev.id).got_damage
+        _br = 'plain'
       else
         sign = hunt.index('|')
         if sign == nil
@@ -372,10 +385,17 @@ module DshState
         else
           d = Enemy_property.new(hunt[0, sign], ev.id, hunt[sign + 1, hunt.size - sign - 1]).got_damage
         end
+        _br = 'hunt'
       end
     rescue
       d = -1
+      _br = 'ERR ' + ($!.message.to_s rescue '')
     ensure
+      begin
+        eval_dbg([eid, ev.id, (floor_enemy?(eid) ? 1 : 0), hunt == nil ? '-' : hunt.to_s[0, 40].gsub(10.chr, ' '),
+                  _br, d].join('|'))
+      rescue
+      end
       restore_state(a, s)
     end
     d
