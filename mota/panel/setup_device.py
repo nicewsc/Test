@@ -38,7 +38,51 @@ def _write_bat(path, lines):
     return True
 
 
+def preflight():
+    """部署前自检：把「缺依赖」变成开工前的明确提示，而不是中途报错。"""
+    ok = True
+    print('== 环境自检 ==')
+    print('python  :', sys.version.split()[0])
+
+    # tkinter（外置面板窗口需要；很多精简版 Python 没带）
+    try:
+        import tkinter  # noqa: F401
+        print('tkinter : OK')
+    except Exception as exc:
+        ok = False
+        print('tkinter : 缺失（%s）' % exc)
+        print('          装 Python 时勾选 tcl/tk，或改用带 tkinter 的官方安装包')
+
+    # rubymarshal（注入脚本需要；没装就只能用 Ruby 构建器）
+    try:
+        import rubymarshal  # noqa: F401
+        print('rubymarshal : OK')
+    except Exception:
+        ok = False
+        print('rubymarshal : 缺失')
+        print('          注入脚本依赖它，部署无法继续。两条路：')
+        print('            a) pip install rubymarshal')
+        print('            b) 用 mota/_backup/dsh_build.rb 手动注入（需要本机有 ruby）')
+
+    # 便携 ruby（构建器用）
+    ruby = os.path.join(HERE, '..', '_tools', 'ruby',
+                        'rubyinstaller-3.3.6-1-x64', 'bin', 'ruby.exe')
+    if os.path.exists(ruby):
+        print('ruby    : OK（%s）' % os.path.normpath(ruby))
+    else:
+        print('ruby    : 未找到（可用系统 ruby，或忽略——只在用构建器时需要）')
+
+    print('== 自检%s ==' % ('通过' if ok else '未通过（见上）'))
+    return ok
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] in ('--check', '-c'):
+        return 0 if preflight() else 1
+    if not preflight():
+        print('')
+        print('依赖不齐，先按上面的提示处理，再运行部署。')
+        return 1
     if len(sys.argv) < 2:
         print(__doc__)
         return 2

@@ -3,8 +3,14 @@ import io
 import os
 import zlib
 
-from rubymarshal.reader import Reader
-from rubymarshal.writer import Writer
+try:
+    from rubymarshal.reader import Reader
+    from rubymarshal.writer import Writer
+    HAVE_MARSHAL = True
+except ImportError:
+    Reader = None
+    Writer = None
+    HAVE_MARSHAL = False
 
 GAME = os.environ.get('DSH_GAME_DIR') or r"C:\Users\wsc\Desktop\MagicTower"
 SCRIPTS = os.path.join(GAME, "Data", "Scripts.rxdata")
@@ -1945,6 +1951,11 @@ def game_running():
 
 def main():
     import time
+    if not HAVE_MARSHAL:
+        print('ERROR: 缺少 rubymarshal，无法读写 .rxdata。')
+        print('  方案 a) pip install rubymarshal')
+        print('  方案 b) 用 mota/_backup/dsh_build.rb（Ruby 原生 Marshal，需要本机 ruby）')
+        raise SystemExit(1)
     if game_running() and os.environ.get('DSH_FORCE_INJECT') != '1':
         print('ERROR: Game.exe is running, close it first')
         raise SystemExit(1)
