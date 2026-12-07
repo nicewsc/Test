@@ -233,7 +233,12 @@ module DshState
       _cur = {}
       $game_map.events.each_value do |_ev|
         next if _ev == nil
-        _nm = _ev.name.to_s
+        _nm = ''
+        begin
+          _nm = (_ev.event != nil ? _ev.event.name : '').to_s
+        rescue
+          _nm = ''
+        end
         next unless _nm[0, 6] == '怪物'
         _id = _ev.id
         _dmg = nil
@@ -323,7 +328,12 @@ module DshState
         next if _e == nil
         _ev = $game_map.events[_id]
         next if _ev == nil
-        _nm = _ev.name.to_s
+        _nm = ''
+        begin
+          _nm = (_ev.event != nil ? _ev.event.name : '').to_s
+        rescue
+          _nm = ''
+        end
         next unless _nm[0, 6] == '怪物'
         _eid = _nm[6, 3].to_i
         rows[_eid] = [_e.got_nowin.to_i, _e.got_spcost.to_i, _e.got_damage.to_i]
@@ -335,7 +345,12 @@ module DshState
             next if _d == nil
             _ev = $game_map.events[_id]
             next if _ev == nil
-            _nm = _ev.name.to_s
+            _nm = ''
+        begin
+          _nm = (_ev.event != nil ? _ev.event.name : '').to_s
+        rescue
+          _nm = ''
+        end
             next unless _nm[0, 6] == '怪物'
             _eid = _nm[6, 3].to_i
             _r = rows[_eid] || [0, 0, 0]
@@ -1430,7 +1445,15 @@ module DshState
     if _want_evid > 0
       begin
         _ev2 = $game_map.events[_want_evid]
-        if _ev2 != nil && _ev2.name.to_s[0, 6] == '怪物' && _ev2.name.to_s[6, 3].to_i == eid
+        if _ev2 != nil
+          _nm2 = ''
+          begin
+            _nm2 = (_ev2.event != nil ? _ev2.event.name : '').to_s
+          rescue
+            _nm2 = ''
+          end
+        end
+        if _ev2 != nil && _nm2[0, 6] == '怪物' && _nm2[6, 3].to_i == eid
           target = _ev2
         end
       rescue
