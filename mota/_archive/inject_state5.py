@@ -247,11 +247,35 @@ module DshState
         rescue
           _dmg = nil
         end
-        _cur[_id] = [_nm[6, 3].to_i, _nm, _dmg]
+        _fp = ''
+        begin
+          _fp = _ev.character_name.to_s + '|' + (_dmg == nil ? '-' : _dmg.to_s)
+        rescue
+          _fp = 'ERR'
+        end
+        _cur[_id] = [_nm[6, 3].to_i, _nm, _dmg, _fp]
       end
       if @tk_seen == nil
         @tk_seen = _cur
         return
+      end
+      begin
+        _chg = []
+        _cur.each_key do |_id|
+          _o = @tk_seen[_id]
+          _n = _cur[_id]
+          if _o == nil
+            _chg.push('APPEAR ' + _id.to_s + ' eid=' + _n[0].to_s + ' fp=' + _n[3].to_s)
+          elsif _o[3] != _n[3]
+            _chg.push('CHANGE ' + _id.to_s + ' eid=' + _n[0].to_s + ' ' + _o[3].to_s + ' -> ' + _n[3].to_s)
+          end
+        end
+        if _chg.size > 0
+          _f = File.open('helper/io/dsh_kill_probe.txt', 'ab')
+          _f.write(Time.now.strftime('%H:%M:%S') + ' ' + _chg.join(' ; ') + 10.chr)
+          _f.close
+        end
+      rescue
       end
       _a = $game_actors[1]
       _eq = ''
