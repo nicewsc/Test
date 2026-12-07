@@ -1354,13 +1354,32 @@ module DshState
     slots = parts[3].to_i
     slots = $game_variables[159] if slots <= 0
     target = nil
-    for e in $game_map.events.values
-      next if e.nil?
-      nm = e.name.to_s
-      next unless nm[0, 6] == '怪物'
-      if nm[6, 3].to_i == eid
-        target = e
-        break
+    # 第 6 字段是可选的 evid：同 eid 可能有多个刷新点，红字/光环各不相同，
+    # 必须按面板显示的那个事件求值，否则会拿 A 点的结果去比 B 点的红字。
+    _want_evid = 0
+    begin
+      _want_evid = parts[5].to_i if parts.size > 5
+    rescue
+      _want_evid = 0
+    end
+    if _want_evid > 0
+      begin
+        _ev2 = $game_map.events[_want_evid]
+        if _ev2 != nil && _ev2.name.to_s[0, 6] == '怪物' && _ev2.name.to_s[6, 3].to_i == eid
+          target = _ev2
+        end
+      rescue
+      end
+    end
+    if target == nil
+      for e in $game_map.events.values
+        next if e.nil?
+        nm = e.name.to_s
+        next unless nm[0, 6] == '怪物'
+        if nm[6, 3].to_i == eid
+          target = e
+          break
+        end
       end
     end
     if target == nil

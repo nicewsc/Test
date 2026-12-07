@@ -15,11 +15,12 @@ RESP = os.path.join(IPC, 'dsh_resp.txt')
 _LOCK = threading.Lock()
 
 
-def eval_once(eid, slots, cands, tags=None, timeout=6.0):
+def eval_once(eid, slots, cands, tags=None, timeout=6.0, evid=0):
     """返回 [(arr_str, dmg), ...]；失败返回 []。
 
     tags 与 cands 一一对应，形如 'k3_229'（把技能 229 放进第 3 槽）或 ''（不带技能）。
-    游戏侧会用真实光环/猎手参数求值，所以带技能也能得到与地图红字同源的结果。
+    evid 是可选的刷新点 id：同一 eid 可能有多个刷新点，光环/猎手参数各不相同，
+    必须按面板显示的那个事件求值，否则会拿 A 点的结果去比 B 点的红字。
     """
     jid = uuid.uuid4().hex[:8]
     _tags = list(tags or [])
@@ -27,6 +28,8 @@ def eval_once(eid, slots, cands, tags=None, timeout=6.0):
         _tags += [''] * (len(cands) - len(_tags))
     _tags = _tags[:len(cands)]
     body = '%s|%s|%d|%d|%s' % (jid, ';'.join(_tags), eid, slots, ';'.join(cands))
+    if evid:
+        body += '|%d' % int(evid)
 
     with _LOCK:
         try:

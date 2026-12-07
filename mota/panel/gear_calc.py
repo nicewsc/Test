@@ -1875,6 +1875,10 @@ def _three_phase(st, events, cur, slots, quiet=True):
     try:
         import ingame as _ig7
         _cur7 = ','.join(str(x) for x in cur[:slots])
+        # eid → 最近的刷新点 id：同 eid 多刷新点必须按显示的那个求值
+        _evid7 = {}
+        for _pe, _pv in events:
+            _evid7.setdefault(_pe, _pv)
         _rows7 = []
         for _e7, _b7, _i7, _d7, _t7 in rows:
             _cand7 = ','.join(str(x) for x in (_i7 or [])[:slots])
@@ -1883,7 +1887,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
             # 面板就会拿「最优」和它比，算出 -9999999981705 这种荒唐差值。
             if not _eval_ok(base.get(_e7)) and _cur7:
                 try:
-                    _r7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0)
+                    _r7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0, evid=_evid7.get(_e7, 0))
                     if _r7 and _eval_ok(_r7[0][1]):
                         _b7 = _r7[0][1]
                 except Exception:
@@ -1895,7 +1899,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
             if _cur7 and _eval_ok(base.get(_e7)):
                 _ok_cur7 = True
                 try:
-                    _rc7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0)
+                    _rc7 = _ig7.eval_once(_e7, slots, [_cur7], timeout=6.0, evid=_evid7.get(_e7, 0))
                     if _rc7 and _eval_ok(_rc7[0][1]):
                         _bv = float(base.get(_e7))
                         if abs(_rc7[0][1] - _bv) > max(1.0, abs(_bv) * 0.2):
@@ -1907,7 +1911,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
             if _cand7:
                 _best_d = None
                 try:
-                    _r8 = _ig7.eval_once(_e7, slots, [_cand7], tags=[_t7 or ''], timeout=6.0)
+                    _r8 = _ig7.eval_once(_e7, slots, [_cand7], tags=[_t7 or ''], timeout=6.0, evid=_evid7.get(_e7, 0))
                     if _r8:
                         _best_d = _r8[0][1]
                 except Exception:
@@ -1922,7 +1926,9 @@ def _three_phase(st, events, cur, slots, quiet=True):
     # 第 6 列事件 id、第 7 列「是否经游戏求值」：
     # evid 让面板区分同种怪的不同刷新点；'g' 表示这行是游戏裁决过的（含光环），
     # 面板据此决定要不要显示「最优 vs 当前」的差值。
-    _evid_map = dict(events)
+    _evid_map = {}
+    for _pe, _pv in events:
+        _evid_map.setdefault(_pe, _pv)
     _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d|%s' % (
         e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0),
         'g' if e in _GEVAL else '')
@@ -2146,7 +2152,9 @@ def _refresh_locked(quiet=False):
                 else:
                     rows.append((_eid, _qd, _ids, _dmg, _tag))
             # 与 _three_phase 同样固定 6 列：eid|base|ids|dmg|tag|evid
-            _evid_map = dict(events)
+            _evid_map = {}
+            for _pe, _pv in events:
+                _evid_map.setdefault(_pe, _pv)
             _atomic_write(OUT, '\n'.join('%d|%d|%s|%d|%s|%d' % (
                 e, b, ','.join(str(x) for x in i2), d2, t2 or '', _evid_map.get(e, 0))
                 for e, b, i2, d2, t2 in rows))
@@ -2298,7 +2306,9 @@ def _refresh_locked(quiet=False):
         merged.append((eid, base, ids, dmg, tag))
 
     # 固定 6 列：eid|base|ids|dmg|tag|evid（tag 为空占位，evid 供面板区分刷新点）
-    _evid_map = dict(events)
+    _evid_map = {}
+    for _pe, _pv in events:
+        _evid_map.setdefault(_pe, _pv)
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write('\n'.join('%d|%d|%s|%d|%s|%d' % (
             eid, base, ','.join(str(x) for x in ids), dmg, tag or '', _evid_map.get(eid, 0))
