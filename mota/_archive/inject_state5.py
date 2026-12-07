@@ -76,6 +76,30 @@ module DshState
     h.each { |k, v| ks.push(k) if v.to_i > 0 }
     '[' + ks.join(',') + ']'
   end
+  def self.wcount
+    # 每件装备「总共拥有几件」= 背包数量 + 身上穿着的数量。
+    # 白名单放开同名装备多格时需要这个：背包有两件但只穿一件，也应该能推荐再穿一件。
+    cnt = {}
+    begin
+      h = $game_party.instance_variable_get(:@weapons) || {}
+      h.each { |k, v| cnt[k.to_i] = cnt[k.to_i].to_i + v.to_i if v.to_i > 0 }
+    rescue
+    end
+    begin
+      h2 = $game_party.instance_variable_get(:@armors) || {}
+      h2.each { |k, v| cnt[k.to_i] = cnt[k.to_i].to_i + v.to_i if v.to_i > 0 }
+    rescue
+    end
+    begin
+      a = $game_actors[1]
+      arr = a.instance_variable_get(:@equip_id) || []
+      arr.each { |g| cnt[g.to_i] = cnt[g.to_i].to_i + 1 if g != nil && g.to_i > 0 }
+    rescue
+    end
+    out = []
+    cnt.each { |k, v| out.push(k.to_s + ':' + v.to_s) if v.to_i > 0 }
+    out.join(';')
+  end
   def self.skillids
     a = $game_actors[1]
     '[' + a.skills.join(',') + ']'
@@ -1864,6 +1888,11 @@ module DshState
     body += ',"equips":[' + equips + ']'
     body += ',"weapons":' + weapons
     body += ',"armors":' + armors
+    begin
+      body += ',"wcount":"' + wcount + '"'
+    rescue
+      body += ',"wcount":""'
+    end
     body += ',"skills":' + skillids
     body += ',"combo":[' + (($game_variables[183] || []).join(',')) + ']'
     body += '}'

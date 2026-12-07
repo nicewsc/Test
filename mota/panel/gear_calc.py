@@ -359,15 +359,40 @@ def _dup_whitelist():
     return ids
 
 
+def _owned_counts(st):
+    """从状态里的 wcount（形如 "8:2;150:1"）解析每件装备的总拥有数量。
+
+    注入端会导出「背包数量 + 身上穿着数量」，所以背包里有两件、只穿一件时也能识别。
+    旧快照没有这个字段，返回 {}。
+    """
+    s = st.get('wcount')
+    if not isinstance(s, str) or not s:
+        return {}
+    out = {}
+    for part in s.split(';'):
+        if ':' not in part:
+            continue
+        k, v = part.split(':', 1)
+        try:
+            k = int(k)
+            v = int(v)
+        except ValueError:
+            continue
+        if k > 0 and v > 0:
+            out[k] = v
+    return out
+
+
 def _allowed_dups(st):
     """每件装备最多能穿几件。
 
-    游戏允许同名装备占多格（只要背包里有对应数量），但这种情况很少，
-    所以只对白名单里的装备放开，而且必须「当前正穿着 ≥2 件」——
-    这是唯一能确定玩家确实拥有多件的情形。
-    例：加速手套(8) 现在穿了两件 → 候选里可以出现两个 8。
+    游戏允许同名装备占多格，但这种情况很少，所以只对白名单里的装备放开，
+    且必须确实拥有 >=2 件（优先用 wcount；旧快照没有时退回「身上穿着 >=2 件」）。
     """
     wl = _dup_whitelist()
+    owned = _owned_counts(st)
+    if owned:
+        return {g: n for g, n in owned.items() if n >= 2 and g in wl}
     cnt = {}
     for g in (st.get('equips') or []):
         try:
