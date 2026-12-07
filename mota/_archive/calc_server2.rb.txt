@@ -680,6 +680,14 @@ def process_request(cache)
             begin; buf.push('int=' + _ac.int.inspect); rescue; buf.push('int=ERR'); end
             begin; buf.push('agi=' + _ac.agi.inspect); rescue; buf.push('agi=ERR'); end
             begin; buf.push('lvl=' + _ac.level.inspect); rescue; buf.push('lvl=ERR'); end
+            # 力量/敏捷/智力（Q 键面板上那三个点数）
+            begin; buf.push('p1=' + _ac.power1.inspect); rescue => _e8; buf.push('p1ERR=' + _e8.message.to_s[0, 40]); end
+            begin; buf.push('p2=' + _ac.power2.inspect); rescue => _e9; buf.push('p2ERR=' + _e9.message.to_s[0, 40]); end
+            begin; buf.push('p3=' + _ac.power3.inspect); rescue => _e10; buf.push('p3ERR=' + _e10.message.to_s[0, 40]); end
+            begin
+              buf.push('piv=' + ['@power1', '@power2', '@power3'].map { |iv| iv + '=' + _ac.instance_variable_get(iv).inspect }.join(','))
+            rescue
+            end
             buf.push('v292=' + $game_variables[292].to_s)
           rescue
           end
