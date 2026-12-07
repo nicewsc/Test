@@ -219,7 +219,96 @@ module DshState
     rescue
     end
   end
+  def self.track_kills
+    # 不依赖 Game_Event#delete（实测根本不触发）：靠「事件消失」或
+    # 「$game_variables[395] 里该事件的累计伤害被清空」来判定击杀。
+    # 前者覆盖被 erase 的怪，后者覆盖 delete 清 395 的怪。
+    begin
+      _m = $game_map.map_id
+      if @tk_map != _m
+        @tk_map = _m
+        @tk_seen = nil
+        return
+      end
+      _cur = {}
+      $game_map.events.each_value do |_ev|
+        next if _ev == nil
+        _nm = _ev.name.to_s
+        next unless _nm[0, 6] == '怪物'
+        _id = _ev.id
+        _dmg = nil
+        begin
+          _dmg = $game_variables[395][_m][_id]
+        rescue
+          _dmg = nil
+        end
+        _cur[_id] = [_nm[6, 3].to_i, _nm, _dmg]
+      end
+      if @tk_seen == nil
+        @tk_seen = _cur
+        return
+      end
+      _a = $game_actors[1]
+      _eq = ''
+      begin
+        _eq = _a.equip_id.to_a.join(',')
+      rescue
+      end
+      _atk = ''
+      begin
+        _atk = _a.atk.to_s
+      rescue
+        _atk = 'ERR'
+      end
+      _pdef = ''
+      begin
+        _pdef = _a.pdef.to_s
+      rescue
+        _pdef = 'ERR'
+      end
+      _pw = ''
+      begin
+        _pw = [_a.power1, _a.power2, _a.power3].join('/')
+      rescue
+      end
+      _lines = []
+      @tk_seen.each_key do |_id|
+        _old = @tk_seen[_id]
+        _now = _cur[_id]
+        _why = nil
+        if _now == nil
+          _why = 'gone'
+        elsif _old[2] != nil && _now[2] == nil
+          _why = 'cleared'
+        end
+        next if _why == nil
+        _eid = _old[0]
+        _maxhp = 0
+        begin
+          _maxhp = $data_enemies[_eid].maxhp.to_i
+        rescue
+        end
+        _dealt = _old[2].to_i
+        _lines.push([Time.now.strftime('%m-%d %H:%M:%S'), _m.to_s, _id.to_s, _eid.to_s,
+                     _old[1], _maxhp.to_s, _dealt.to_s, _a.level.to_s, _eq, _atk, _pdef, _pw].join("\t"))
+      end
+      if _lines.size > 0
+        begin
+          _f = File.open('helper/io/dsh_kills.jsonl', 'ab')
+          _f.write(_lines.join(10.chr) + 10.chr)
+          _f.close
+        rescue
+        end
+      end
+      @tk_seen = _cur
+    rescue
+    end
+  end
   def self.mob_dmg
+    begin
+      track_kills
+    rescue
+    end
     begin
       write_hunt
     rescue
