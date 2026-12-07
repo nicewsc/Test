@@ -263,13 +263,21 @@ module DshState
       begin
         _atk = _a.atk.to_s
       rescue
-        _atk = 'ERR'
+        begin
+          _atk = _a.str.to_s
+        rescue
+          _atk = 'ERR'
+        end
       end
       _pdef = ''
       begin
         _pdef = _a.pdef.to_s
       rescue
-        _pdef = 'ERR'
+        begin
+          _pdef = _a.dex.to_s
+        rescue
+          _pdef = 'ERR'
+        end
       end
       _pw = ''
       begin
@@ -2199,12 +2207,20 @@ module DshKill
       begin
         atk = a.atk.to_s
       rescue
-        atk = 'ERR'
+        begin
+          atk = a.str.to_s
+        rescue
+          atk = 'ERR'
+        end
       end
       begin
         pdef = a.pdef.to_s
       rescue
-        pdef = 'ERR'
+        begin
+          pdef = a.dex.to_s
+        rescue
+          pdef = 'ERR'
+        end
       end
       pw = ''
       begin
