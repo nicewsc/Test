@@ -27,13 +27,14 @@ Ruby 侧的 `Enemy_property` 被 7 个脚本重复打开、合计 2.8 万行，�
 from __future__ import annotations
 
 import math
+import re
 import os
 from typing import Any, Iterable
 
 from .marshal_reader import RubyObject
 from .state import State
 
-__all__ = ["EnemyProperty", "ActorView", "attr_of", "rshield"]
+__all__ = ["EnemyProperty", "ActorView", "attr_of", "rshield", "ruby_to_i"]
 
 
 def rshield(a: float) -> float:
@@ -47,6 +48,24 @@ def rshield(a: float) -> float:
     if a >= 0:
         return 1 - (a * 0.06) / (1 + 0.06 * a)
     return 1 + (-a * 0.06)
+
+
+def ruby_to_i(value: Any) -> int:
+    """模拟 Ruby 的 `String#to_i`：宽容解析，取前导整数，失败给 0。
+
+    Ruby 的 `"3-300".to_i == 3`、`"abc".to_i == 0`，而 Python 的 `int()` 会抛
+    ValueError。怪物技能的参数（`@eskill[q][sid]`）经常是 `"3-300"` 这种用 `-`
+    分段的字符串，直接 `int()` 会炸——实测 eid 93（燃烧死尸）就是这么崩的。
+    """
+    if value is None:
+        return 0
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    match = re.match(r"^[+-]?\d+", text)
+    return int(match.group()) if match else 0
 
 
 def attr_of(obj: Any, key: str, default: Any = None) -> Any:
@@ -806,7 +825,7 @@ class EnemyProperty:
                     continue
                 if sid == 3:
                     # 亡灵协同（96098059:644-663，内联不是 enemy_new_pass）
-                    self.ehp[q] *= 1 + int(self.eskill[q][3]) * (self._var(163) - 1) / 100.0
+                    self.ehp[q] *= 1 + ruby_to_i(self.eskill[q][3]) * (self._var(163) - 1) / 100.0
                     self.emaxhp[q] = self.ehp[q]
                     for eq in self.mequip:                # 96098059:647-654
                         if eq == 6:
@@ -1025,7 +1044,7 @@ class EnemyProperty:
                         tdcheck = False
                         continue
                     self.mturn = -1                       # 怪物夺取先手
-                    self.mxuanyun(int(self.efightvalue[q][self.eturn[q]]))
+                    self.mxuanyun(ruby_to_i(self.efightvalue[q][self.eturn[q]]))
                     self.efight[q].pop()
                     self.efightvalue[q].pop()
                 elif sid == 58:                           # 1404-1407 烈火精灵
@@ -1921,7 +1940,7 @@ class EnemyProperty:
         if self.have_skill(i, 1):                     # 1918-1923 寒霜攻击
             if self._est(1) is None and self.ecanattack[i] == 0:
                 self._est_set(1, True)
-                self.oldmcombo -= int(self.eskill[i][1]) * self.mdecelresi
+                self.oldmcombo -= ruby_to_i(self.eskill[i][1]) * self.mdecelresi
                 self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
         if self.have_skill(i, 29):                    # 1925-1929 淬毒攻击
             if self._est(29) is None and self.ecanattack[i] == 0:
@@ -1977,7 +1996,7 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         (self.mhp - self.edamage) * float(self.eskill[q][23]) / 100)
             if self.have_skill(q, 63):        # 14-24 多重施法
-                for i in range(int(self.eskill[q][63]) - 1):
+                for i in range(ruby_to_i(self.eskill[q][63]) - 1):
                     if self.mequip_has(153) \
                             and attr_of(self.enemy_data(q), "dex", 0) <= 998:
                         break
@@ -2010,6 +2029,66 @@ class EnemyProperty:
                     int(a[0]), 77, self.efightvalue[q][self.eturn[q]], q])
                 tail = int(a[1]) if len(a) > 1 and a[1] != "" else 0
                 self.afterevent.append([3, tail])
+        elif sid == 10:                       # 69-82 风暴
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            if self._est(233) is not None:    # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    a = fv.split("-")
+                    self.oldecombo[q] -= float(a[1])
+                    self.espcomp[q] += float(a[1])
+                    self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+                    self.edebuff[q].append(
+                        [5, self.efight[q][self.eturn[q]], fv, q, False])
+            else:
+                self.mdebuff.append([5, self.efight[q][self.eturn[q]], fv, q])
+                self.oldmcombo -= float(fv.split("-")[1]) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        elif sid == 19 or sid == 125:         # 153-167 次级沟壑
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1        # 自我缴械
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(fv.split("-")[0])
+                if self.ebkb[q] == 0:
+                    self.exuanyun(q, ruby_to_i(fv.split("-")[1]))
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * float(fv.split("-")[0]))
+            else:
+                self.mxuanyun(ruby_to_i(fv.split("-")[1]))     # 眩晕玩家
+                skilldmg += self.summon_injured(
+                    self.magicdam(q, float(fv.split("-")[0])))
+                self.check_sumalive()
+                self.afterevent.append([4])                    # 战后处理
+        elif sid == 22:                       # 168-177 风雷之击
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self.ebkb[q] == 0:
+                    self.edebuff[q].append(
+                        [4, self.efight[q][self.eturn[q]], fv, q, False])
+            else:
+                self.mdebuff.append([4, self.efight[q][self.eturn[q]], fv, q])
+        elif sid == 25:                       # 178-192 撕裂伤口
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            a = fv.split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    self.oldecombo[q] -= float(a[1])
+                    self.espcomp[q] += float(a[1])
+                    self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+                    self.edebuff[q].append(
+                        [ruby_to_i(a[0]), self.efight[q][self.eturn[q]], fv, q, False])
+            else:
+                self.mdebuff.append(
+                    [ruby_to_i(a[0]), self.efight[q][self.eturn[q]], fv, q])
+                self.oldmcombo -= float(a[1]) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                self.evampire[q] += float(a[2]) / 100.0
         elif sid == 0:
             pass
         elif sid == 7:                        # 47-68 奥术飞弹
@@ -2860,9 +2939,29 @@ class EnemyProperty:
         if self.have_skill(q, 66):
             return 0
         d = 0.0
-        for sid in (27,):
-            if sid in self.actor.skills:
-                raise NotImplementedError("奋勇反击未复刻：75381327:1858-1868")
+        # 75381327:1858-1868 勇气之霎（技能 27）：一场只触发一次的奋起反击。
+        # 未退化（estatus[35] 为空）且玩家本回合没能出手（mcanattack==0）时，
+        # 直接按攻击力打一下，并按 $game_variables[180][check] 的比例吸血。
+        if self._est(35) is None:
+            try:
+                check = list(self.actor.skills).index(27)
+            except ValueError:
+                check = None
+            if check is not None and self.mskill[check] == 0 and self.mcanattack == 0:
+                self.mskill[check] = 1        # 禁用：一场战斗只触发一次
+                value = max(
+                    (self.ma - self.ed[self.rtarget]) * self.enodamage[self.rtarget]
+                    - self.edecdamage[self.rtarget], 0,
+                ) * self.mcrit * self.eshield[self.rtarget]
+                value = self.mrealdam(
+                    self.rtarget, max(min(value, self.ehp[self.rtarget]), 0))
+                self.ehp[self.rtarget] -= value
+                self._add_edamage(self.counterskill(self.rtarget))
+                if self.rtarget < len(self.lsvar):
+                    self.ehp[self.rtarget] += self.lsvar[self.rtarget]
+                _rate = self._var_elem(180, check)
+                _rate = 0.0 if _rate is None else float(_rate)
+                self._add_edamage(-self.mrecover2(value) * _rate / 100.0)
         if self._v226(45) >= 1:
             raise NotImplementedError("荆棘迷宫反击未复刻：75381327:1870-1875")
         if getattr(self, "etd", None) is not None:
@@ -3027,7 +3126,15 @@ class EnemyProperty:
                 self.zuzhou = self.edamage
                 skilldmg_47 = self.magicdam0(i[3], a + b)
                 skilldmg += skilldmg_47
-            elif i[1] in (1, 15, 521, 522, 58, 69, 77):
+            elif i[1] in (10, 62, 106):       # 37263335:140-142 风暴/引燃/阳炎之索
+                skilldmg += self.summon_injured(
+                    self.magicdam(i[3], float(str(i[2]).split("-")[0])))
+                self.check_sumalive()
+            elif i[1] == 22:                  # 37263335:143-145 风雷之击
+                skilldmg += self.summon_injured(
+                    self.magicdam(i[3], float(str(i[2]))))
+                self.check_sumalive()
+            elif i[1] in (1, 15, 25, 521, 522, 58, 69, 77):
                 pass
             else:
                 raise NotImplementedError(
@@ -3098,7 +3205,17 @@ class EnemyProperty:
                 if self.edamage < 0:
                     self._set_edamage(0)                # 37263335:949 setter
                     self.mhpre = 0
-        elif sid in (2, 3, 4, 5, 6, 7, 9, 10, 62, 25, 85, 88, 89, 106, 111,
+        elif sid in (10, 62):   # 37263335:916-919 风暴/引燃 还原攻速
+            self.oldmcombo += float(str(i[2]).split("-")[1]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        elif sid == 25:         # 37263335:924-931 撕裂伤口 还原攻速 + 吸血率
+            self.oldmcombo += float(str(i[2]).split("-")[1]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            a = i[3]
+            epoxie_a = self.epoxie[a] if a < len(self.epoxie) else None
+            if epoxie_a is not True:
+                self.evampire[a] -= float(str(i[2]).split("-")[2]) / 100.0
+        elif sid in (2, 3, 4, 5, 6, 7, 9, 85, 88, 89, 106, 111,
                      116, 120, 126, 140, 197, 202, 230, 233, 234, 265, 282,
                      292, 307, 311, 328, 330, 351, 387, 392, 398, 516, 517,
                      523, 524, 525, 526, 528, 529, 531, 532, 533, 538, 539,
@@ -3636,24 +3753,27 @@ class EnemyProperty:
             plmiss = self.player_miss(q)
         else:
             plmiss = 1 - self.actor.miss
-        if self.have_skill(q, 2):             # 924-930 腐蚀毒素
-            raise NotImplementedError("怪物法球技能 2 未复刻：5552905:924-930")
+        if self.have_skill(q, 2):             # 924-930 腐蚀毒素（与 29 同构）
+            if self._est(230) == 2:
+                d += self.poison_damage0(q, ruby_to_i(self.eskill[q][2]) * fq) * combo
+            else:
+                d += self.poison_damage(q, ruby_to_i(self.eskill[q][2]) * fq) * combo
         if self.have_skill(q, 154):           # 931-938 幽冥之触
             raise NotImplementedError("怪物法球技能 154 未复刻：5552905:931-938")
         if self.have_skill(q, 26):            # 939-945 元素冲击
             if self._est(230) == 2:
-                d += self.magicdam0(q, int(self.eskill[q][26]) * fq) * combo
+                d += self.magicdam0(q, ruby_to_i(self.eskill[q][26]) * fq) * combo
             else:
-                d += self.magicdam(q, int(self.eskill[q][26]) * fq) * combo
+                d += self.magicdam(q, ruby_to_i(self.eskill[q][26]) * fq) * combo
         for sid in (153, 364, 295):           # 946-989 不朽之力/碎裂冲击/星蚀之力
             if self.have_skill(q, sid):
                 raise NotImplementedError(
                     "怪物法球技能 %d 未复刻：5552905:946-989" % sid)
         if self.have_skill(q, 29):            # 990-996 淬毒攻击
             if self._est(230) == 2:
-                d += self.poison_damage0(q, int(self.eskill[q][29]) * fq) * combo
+                d += self.poison_damage0(q, ruby_to_i(self.eskill[q][29]) * fq) * combo
             else:
-                d += self.poison_damage(q, int(self.eskill[q][29]) * fq) * combo
+                d += self.poison_damage(q, ruby_to_i(self.eskill[q][29]) * fq) * combo
         if self.have_skill(q, 37):            # 997-1003 盛宴
             if self._est(230) == 2:
                 d += self.eholydam0(
