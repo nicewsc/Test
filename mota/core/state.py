@@ -232,21 +232,26 @@ class State:
         self.overrides_applied = True
         self.overrides_dynamic = data.get("dynamic", [])
 
-    def load_map(self, map_id: int | None = None) -> None:
-        """加载 `Data/MapNNN.rxdata`。
+    def load_map(self, map_id: int | None = None) -> bool:
+        """加载 `Data/MapNNN.rxdata`；成功返回 True。
 
         Ruby 侧是 `Game_Map.new.setup(map_id)`；这里只取静态事件表，
         运行时的 x/y/character_name 等状态由快照的 `events` 单独提供。
+
+        注意：**会更新 `self.map_id`**——和 Ruby 的 `$game_map.setup` 一致。
+        找不到地图文件时返回 False（`map`/`map_events` 置空，`map_id` 不变）。
         """
         mid = int(map_id if map_id is not None else self.map_id)
         path = os.path.join(self.game_dir, "Data", "Map%03d.rxdata" % mid)
         if not os.path.exists(path):
             self.map = None
             self.map_events = {}
-            return
+            return False
         self.map = load(path)
         events = _attr(self.map, "events", {})
         self.map_events = dict(events) if isinstance(events, (dict, RubyHash)) else {}
+        self.map_id = mid
+        return True
 
     def event_name(self, evid: int) -> str:
         """事件名（Ruby 里是 `event.event.name`，不是 `event.name`）。"""

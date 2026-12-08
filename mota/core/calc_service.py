@@ -105,7 +105,20 @@ def recent_diagnostics() -> list[str]:
 
 
 def parse_line(line: str) -> dict | None:
-    """解析一行请求；格式不对返回 None。"""
+    """解析一行请求；格式不对返回 None。
+
+    字段顺序照 `calc_server2.rb:451-491` 的 Ruby 实现：
+
+        parts[0]  eid
+        parts[1]  装备 id 逗号列表
+        parts[2]  槽位数（<=0 按 6）
+        parts[3]  事件 id
+        parts[4]  技能 tag
+        parts[5]  地图 id        ← 注意不是 passive
+        parts[6]  被动 0/1       ← 注意不是 map
+        parts[7]  充能覆盖 `id:cnt;...`（暂不支持）
+        parts[8]  var 覆盖 `id=val;...`（暂不支持）
+    """
     parts = line.rstrip("\r\n").split("|")
     if len(parts) < 4:
         return None
@@ -116,14 +129,20 @@ def parse_line(line: str) -> dict | None:
         evid = int(parts[3])
     except (TypeError, ValueError):
         return None
+
+    def field(index: int) -> str:
+        return parts[index].strip() if len(parts) > index else ""
+
     return {
         "eid": eid,
         "equips": equips,
         "slots": slots if slots > 0 else 6,
         "evid": evid,
-        "tag": parts[4] if len(parts) > 4 else "",
-        "passive": parts[5] if len(parts) > 5 else "",
-        "map_id": parts[6] if len(parts) > 6 else "",
+        "tag": field(4),
+        "map_id": field(5),
+        "passive": field(6),
+        "charges": field(7),
+        "vrovr": field(8),
     }
 
 
@@ -142,14 +161,30 @@ def process_request(state: State, line: str) -> str:
         return "%d|%d|%s|%s|%s|%s" % (eid, req["evid"], equip_text,
                                        damage, spcost, tag)
 
-    # 暂不支持：技能 tag（除空 / n）、被动切换、跨地图
+    # 暂不支持：技能 tag（除空 / n）、被动切换、充能/var 覆盖
     if tag not in ("", "n"):
         return reply(-1, -1)
-    # passive：空 / "0" 表示沿用当前（支持）；"1" 要求切换开关 69/206（未实现）
+    # passive：空 / "0" 表示沿用当前（支持）；其它值要求切换开关（未实现）
     if req["passive"] not in ("", "0"):
         return reply(-1, -1)
-    if req["map_id"] not in ("", str(state.map_id)):
+    if req["charges"] or req["vrovr"]:
         return reply(-1, -1)
+
+    # 跨地图：和 CALC 一样按需 `$game_map.setup(mid)`（这里是 State.load_map）。
+    # 切了不切回来——下一条请求会按它自己的 map_id 再切，与 Ruby 行为一致。
+    if req["map_id"]:
+        try:
+            mid = int(req["map_id"])
+        except ValueError:
+            mid = 0
+        if mid > 0 and mid != state.map_id:
+            try:
+                if not state.load_map(mid):
+                    _log_calc(state, "MAPLOAD %d 不存在" % mid)
+                    return reply(-1, -1)
+            except Exception as exc:                            # noqa: BLE001
+                _log_calc(state, "MAPLOAD %d 失败：%r" % (mid, exc))
+                return reply(-1, -1)
 
     try:
         equips = (req["equips"] + [0] * req["slots"])[: req["slots"]]

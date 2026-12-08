@@ -77,11 +77,26 @@ class TestProcessRequest(unittest.TestCase):
         self.assertEqual(cols[4], "-1")
 
     def test_passive_switch_returns_minus_one(self):
-        row = process_request(self.state, "203|150,147|6|38||1")
+        """被动切换（第 7 字段 = 1）暂不支持，记 -1。"""
+        row = process_request(self.state, "203|150,147|6|38|||1")
         self.assertEqual(row.split("|")[3], "-1")
 
-    def test_other_map_returns_minus_one(self):
-        row = process_request(self.state, "203|150,147|6|38|||999")
+    def test_map_field_is_field_six(self):
+        """第 6 字段是地图 id（不是 passive）—— cross_exact.py:69 的真实格式。"""
+        req = parse_line("197|150,147,140,145,8,8|6|38||197")
+        self.assertEqual(req["map_id"], "197")
+        self.assertEqual(req["passive"], "")
+        self.assertEqual(req["tag"], "")
+
+    def test_passive_field_is_field_seven(self):
+        req = parse_line("203|150,147|6|38|||1")
+        self.assertEqual(req["map_id"], "")
+        self.assertEqual(req["passive"], "1")
+
+    def test_other_map_loads(self):
+        """跨地图现在支持了（State.load_map）；加载失败才 -1。"""
+        # 999 不存在 → -1
+        row = process_request(self.state, "203|150,147|6|38||999")
         self.assertEqual(row.split("|")[3], "-1")
 
     def test_bad_line_gives_empty(self):
