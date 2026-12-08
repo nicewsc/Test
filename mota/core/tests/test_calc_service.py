@@ -69,12 +69,33 @@ class TestProcessRequest(unittest.TestCase):
         self.assertEqual(cols[3], "295445")
         self.assertEqual(cols[4], "-16")
 
-    def test_unsupported_tag_returns_minus_one(self):
-        """暂不支持的技能 tag 记 -1（CALC 对异常也是这么处理）。"""
-        row = process_request(self.state, "203|150,147|6|38|s27")
-        cols = row.split("|")
-        self.assertEqual(cols[3], "-1")
-        self.assertEqual(cols[4], "-1")
+    def test_tag_does_not_change_value(self):
+        """技能 tag 改的是 `$game_variables[183]`，而 `all_skill` 默认不读它，
+        所以对战斗数值无影响——Ruby 实测 s27 与空 tag 结果相同（295445 / -16）。"""
+        base = process_request(self.state, "203|150,147,140,145,8,8|6|38")
+        for tag in ("n", "s27", "k2_27", "c27"):
+            row = process_request(
+                self.state, "203|150,147,140,145,8,8|6|38|" + tag)
+            self.assertEqual(row.split("|")[3:5], base.split("|")[3:5],
+                             "tag=%s 不应改变数值" % tag)
+
+    def test_apply_tag(self):
+        """tag 解析本身照抄 calc_server2.rb:513-573。"""
+        from mota.core.calc_service import apply_tag
+        base = [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]
+        self.assertEqual(apply_tag("n", base), [0] * 10)
+        self.assertEqual(apply_tag("s9", base)[0], 9)
+        self.assertEqual(apply_tag("k2_9", base)[2], 9)
+        # 同技能从其它槽清掉
+        self.assertEqual(apply_tag("k3_2", base)[1], 0)
+        # c 里 -1 保留当前
+        self.assertEqual(apply_tag("c9,-1", base)[:2], [9, 2])
+
+    def test_tag_var183_restored(self):
+        """算完要把 var183 还原，否则影响后续请求。"""
+        before = self.state.var(183)
+        process_request(self.state, "203|150,147,140,145,8,8|6|38|s27")
+        self.assertEqual(self.state.var(183), before)
 
     def test_passive_switch_returns_minus_one(self):
         """被动切换（第 7 字段 = 1）暂不支持，记 -1。"""

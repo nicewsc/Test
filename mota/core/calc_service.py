@@ -53,7 +53,7 @@ import os
 import sys
 import time
 
-from .enemy_property import EnemyProperty
+from .enemy_property import EnemyProperty, ruby_to_i
 from .game_actor import GameActor
 from .optimizer import actor_view
 from .state import DEFAULT_GAME_DIR, State
@@ -146,6 +146,58 @@ def parse_line(line: str) -> dict | None:
     }
 
 
+def apply_tag(tag: str, saved_combo: list | None) -> list:
+    """把技能 tag 解析成 10 槽的技能组合（照抄 calc_server2.rb:513-573）。
+
+    tag 语义：
+        空 / 其他 沿用当前组合
+        `n`      清空
+        `s<id>`  只放该技能
+        `k<槽>_<id>`  指定槽位放技能（同技能会从其它槽清掉）
+        `c<s0>,<s1>,...`  直接指定，-1 保留当前槽，最后去重
+    """
+    base = [int(x) if isinstance(x, int) else 0 for x in (saved_combo or [])]
+    while len(base) < 10:
+        base.append(0)
+
+    tag = str(tag or "")
+    if tag == "n":
+        return [0] * 10
+    if tag.startswith("s"):
+        return [ruby_to_i(tag[1:])] + [0] * 9
+    if tag.startswith("k"):
+        body = tag[1:]
+        if "_" in body:
+            slot_text, sid_text = body.split("_", 1)
+        else:
+            slot_text, sid_text = body, "0"
+        slot = ruby_to_i(slot_text)
+        sid = ruby_to_i(sid_text)
+        combo = list(base)
+        if 0 <= slot < len(combo):
+            combo[slot] = sid
+            if sid > 0:
+                for i in range(len(combo)):
+                    if combo[i] == sid and i != slot:
+                        combo[i] = 0
+        return combo
+    if tag.startswith("c"):
+        raw = str(tag[1:]).split(",")
+        combo = []
+        for i in range(10):
+            v = ruby_to_i(raw[i]) if i < len(raw) else -1
+            combo.append(v if v >= 0 else (base[i] if i < len(base) else 0))
+        seen = set()
+        for i, v in enumerate(combo):
+            if v > 0:
+                if v in seen:
+                    combo[i] = 0
+                else:
+                    seen.add(v)
+        return combo
+    return list(base)
+
+
 def process_request(state: State, line: str) -> str:
     """算一行请求，返回响应行（不支持的组合记 -1）。"""
     req = parse_line(line)
@@ -161,8 +213,8 @@ def process_request(state: State, line: str) -> str:
         return "%d|%d|%s|%s|%s|%s" % (eid, req["evid"], equip_text,
                                        damage, spcost, tag)
 
-    # 暂不支持：技能 tag（除空 / n）、被动切换、充能/var 覆盖
-    if tag not in ("", "n"):
+    # 暂不支持：被动切换、充能/var 覆盖
+    if req["charges"] or req["vrovr"]:
         return reply(-1, -1)
     # passive：空 / "0" 表示沿用当前（支持）；其它值要求切换开关（未实现）
     if req["passive"] not in ("", "0"):
@@ -186,7 +238,10 @@ def process_request(state: State, line: str) -> str:
                 _log_calc(state, "MAPLOAD %d 失败：%r" % (mid, exc))
                 return reply(-1, -1)
 
+    saved_combo = state.var(183)
     try:
+        if tag or True:                        # 空 tag 也走一遍（结果等于原组合）
+            state.set_var(183, apply_tag(tag, saved_combo))
         equips = (req["equips"] + [0] * req["slots"])[: req["slots"]]
         actor = GameActor(state, equips=equips)
         prop = EnemyProperty(state, eid, req["evid"], battlesw=True,
@@ -202,6 +257,8 @@ def process_request(state: State, line: str) -> str:
     except Exception as exc:                                    # noqa: BLE001
         _log_calc(state, "BUG eid=%d %s: %r" % (eid, equip_text, exc))
         return reply(-1, -1)
+    finally:
+        state.set_var(183, saved_combo)
 
 
 # --------------------------------------------------------------------- 主循环

@@ -270,6 +270,16 @@ class State:
             return default if value is None else value
         return default
 
+    def set_var(self, index: int, value) -> None:
+        """写 `$game_variables[index]`（calc_service 的 tag 需要临时改技能组合）。"""
+        data = self.variables
+        if isinstance(data, RubyObject):
+            data = data.attrs.get("data")
+        if isinstance(data, list):
+            while len(data) <= index:
+                data.append(None)
+            data[index] = value
+
     def switch(self, index: int) -> bool:
         data = self.switches
         if isinstance(data, RubyObject):
