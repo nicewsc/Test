@@ -12,7 +12,9 @@ PIDFILE = os.path.join(IO, 'calc_server.pid')
 BEAT = os.path.join(IO, 'calc_heartbeat.txt')
 RESP = os.path.join(IO, 'calc_resp.txt')
 
-MAX_IDLE = 1800.0      # 心跳超过这个秒数没更新，视为卡死
+MAX_IDLE = 120.0        # 心跳超过这个秒数没更新，视为卡死（原来 1800 太久）
+                        # Ruby CALC 每轮都写心跳（idle/busy），120 秒足够判定；
+                        # 若以后切到 core 服务，需先让它在空闲时也写心跳，否则会被误判重启
 _DESK = [None]
 
 
@@ -344,6 +346,16 @@ def _cache_guard():
         pass
 
 
+def _calc_engine():
+    """计算引擎：ruby（默认，第二个 Game.exe）或 core（mota.core.calc_service）。"""
+    return (os.environ.get('DSH_CALC_ENGINE') or 'ruby').strip().lower()
+
+
+def _repo_root():
+    # mota/panel -> mota -> 仓库根（core 服务要用 -m mota.core.calc_service，cwd 必须是根）
+    return os.path.dirname(os.path.dirname(HERE))
+
+
 def start():
     stop()
     os.makedirs(IO, exist_ok=True)
@@ -353,6 +365,18 @@ def start():
         pass
     env = dict(os.environ)
     env['CALC_IO'] = IO
+    _engine = _calc_engine()
+    if _engine == 'core':
+        # 纯 Python 服务：没有窗口，不需要隐藏/优先级/亲和
+        p = subprocess.Popen(
+            [sys.executable, '-m', 'mota.core.calc_service', '--io', IO],
+            cwd=_repo_root(), env=env)
+        try:
+            with open(PIDFILE, 'w') as f:
+                f.write(str(p.pid))
+        except OSError:
+            pass
+        return p.pid
     p = subprocess.Popen([CALC_EXE], cwd=os.path.dirname(CALC_EXE), env=env)
     try:
         if not _transparent(p.pid):
