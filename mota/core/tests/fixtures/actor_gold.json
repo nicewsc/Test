@@ -1,0 +1,1282 @@
+{
+ "_source": "battle_ref.rb --actor-attrs --equips <combo>（AutoSave3-Easy.rxdata, map169/L16）",
+ "_save_fixture": "autosave3_easy.rxdata",
+ "cases": [
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5409,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 470,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 27.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    42,
+    147,
+    140,
+    139,
+    22,
+    21
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5542,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 10,
+    "atkspeed": 215,
+    "hprecover": 81.6,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 28.0,
+    "hitrate": 1,
+    "miss": 0.22599999999999998,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     42,
+     147,
+     140,
+     139,
+     22,
+     21
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    8,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5033,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 365,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     8,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    12,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5040,
+    "dex": 4211,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 330,
+    "hprecover": 61.199999999999996,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     12,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    15,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5033,
+    "dex": 4226,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 335,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 22.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     15,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    18,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5038,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 22.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     18,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    21,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5089,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.269,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     21,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    22,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5066,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 81.6,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 23.0,
+    "hitrate": 1,
+    "miss": 0.235,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     22,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    42,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5258,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 10,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 24.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     42,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    57,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5033,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     500.0,
+     0.5940000000000001
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     57,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    59,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 390,
+    "str": 5133,
+    "dex": 4284,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 7,
+    "atkspeed": 335,
+    "hprecover": 63.599999999999994,
+    "sprecover": 0.34500000000000003,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 21.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7275
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     59,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    139,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5228,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     139,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    140,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5099,
+    "dex": 4326,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 350,
+    "hprecover": 84.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 24.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     140,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    145,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5033,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 5,
+    "atkspeed": 315,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 19.0,
+    "hitrate": 1,
+    "miss": 0.2775000000000001,
+    "defence": 0,
+    "magicdef": [
+     600.0,
+     0.556875
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     145,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    147,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5243,
+    "dex": 4362,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 9,
+    "atkspeed": 315,
+    "hprecover": 82.8,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 24.0,
+    "hitrate": 1,
+    "miss": 0.15000000000000002,
+    "defence": 0,
+    "magicdef": [
+     300.0,
+     0.7424999999999999
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     147,
+     147,
+     140,
+     145,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    8,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5409,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 520,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 27.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     8,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    12,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5416,
+    "dex": 4211,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 485,
+    "hprecover": 61.199999999999996,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 27.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     12,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    15,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5409,
+    "dex": 4226,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 490,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 30.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     15,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    18,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5414,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 470,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 30.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     18,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    22,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5441,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 12,
+    "atkspeed": 470,
+    "hprecover": 81.6,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 31.0,
+    "hitrate": 1,
+    "miss": 0.09999999999999998,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     22,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    42,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5634,
+    "dex": 4206,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 17,
+    "atkspeed": 470,
+    "hprecover": 60.0,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 32.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     42,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  },
+  {
+   "equips": [
+    150,
+    147,
+    140,
+    147,
+    8,
+    8
+   ],
+   "attrs": {
+    "name": "提拉米苏",
+    "level": 16,
+    "hp": 22834,
+    "sp": 5,
+    "maxhp": 110000,
+    "maxsp": 330,
+    "str": 5618,
+    "dex": 4362,
+    "agi": 999,
+    "int": 0,
+    "armorbreak": 16,
+    "atkspeed": 470,
+    "hprecover": 82.8,
+    "sprecover": 0.16500000000000004,
+    "vampire": 0,
+    "magicvp": 0,
+    "shield": 32.0,
+    "hitrate": 1,
+    "miss": 0,
+    "defence": 0,
+    "magicdef": [
+     0,
+     0.99
+    ],
+    "skilldam": 1,
+    "eva": 0,
+    "hit": 100,
+    "sprecover2": 0,
+    "magicpower": 0,
+    "equip_id": [
+     150,
+     147,
+     140,
+     147,
+     8,
+     8
+    ],
+    "skills": [
+     242,
+     226,
+     227
+    ],
+    "states": [],
+    "states_turn": {},
+    "actor_id": 1,
+    "class_id": 1
+   }
+  }
+ ]
+}

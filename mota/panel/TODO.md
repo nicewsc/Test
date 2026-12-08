@@ -69,6 +69,27 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
              eshield = rshield(eva - armorbreak)（原脚本 236-237 行）
              rshield(a) = 1 - (a*0.06)/(1+0.06a)（★主角面板属性:1914）
        仍缺：armorbreak 等角色派生属性目前靠外部传入（真实值已确认：来自装备名 BA<n> 段）
+        → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
+          EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
+
+## 今日已完成（2026-12-08）
+
+```
+· ✅ mota/core/game_actor.py：Game_Actor 派生属性 Python 复刻（★主角面板属性.rb 全量）
+   power1/2/3、str/dex、maxhp/maxsp、armorbreak、atkspeed、shield、miss、
+   hprecover/sprecover/sprecover2、vampire/magicvp、hitrate、defence、
+   magicdef、skilldam、skillminus、magicpower、agi/int/hit/eva、
+   all_skill/check_buff/get_buff_time/rshield/prshield/decelresi
+   权威参考：mota/core/tests/fixtures/actor_gold.json（22 个装备组合），
+   python mota/core/tests/test_actor.py 10 项全过，484 项字段对比 0 DIFF
+   关键语义（实测）：$game_variables nil→0，裸访问 var226[k] 走 Integer#[] 位运算；
+   存档模式不跑 equipLoad（eset 错位赋值不生效）；Integer() 向零截断、
+   Int/Int 除法向下取整；快照缺的 $tuihua/$fanzhuan/$jinmo 按 false/[0,0] 处理
+   测试：mota/core/tests/test_actor.py（独立可跑，python 直接运行）
+   回归：test_damage 4 / test_attrs 5 / test_marshal 21 全部保持
+```
+
+## 今日已完成（2026-12-07）
     ⛔ 修 rgss_shim.rb 的 Table bug（重要，参考实现自己错了）
        Table 的 payload 是 20 字节头 dim,xsize,ysize,zsize,count；
        shim 从第 16 字节就取 data，少跳 count → element_ranks/state_ranks 整体偏移 2 个 int16
