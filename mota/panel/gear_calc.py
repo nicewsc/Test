@@ -415,6 +415,43 @@ def dup_ok(arr, allow):
     return True
 
 
+_ZERO_STAT = {'ids': None}
+
+
+def _zero_stat_ids():
+    """DB 里「所有数值字段都是 0、名字也没有后缀效果」的装备 id。
+
+    典型是分类到武器表的消耗品（123 次级净化药水、175 仙灵榴弹），
+    选进候选等同空格。带后缀（如 `:A15`）或任一数值非零的装备不算。
+    """
+    if _ZERO_STAT['ids'] is not None:
+        return _ZERO_STAT['ids']
+    out = set()
+    try:
+        # 只扫 Weapons：本游戏的装备全部在武器表里（armors 为空），
+        # 两张表的 id 会撞车（Armors[8] 是空行），一起扫会把正常装备误判成零值件。
+        for kind in ('Weapons',):
+            rows = live.DB.get(kind) or []
+            for i, r in enumerate(rows):
+                if not r or i == 0:
+                    continue
+                name = str(r.get('name') or '')
+                if ':' in name:
+                    continue
+                nums = []
+                for k in ('atk', 'pdef', 'mdef', 'str_plus', 'dex_plus', 'int_plus', 'agi_plus'):
+                    try:
+                        nums.append(int(r.get(k) or 0))
+                    except (TypeError, ValueError):
+                        nums.append(0)
+                if all(x == 0 for x in nums):
+                    out.add(i)
+    except Exception:
+        return set()
+    _ZERO_STAT['ids'] = out
+    return out
+
+
 def build_combos(st):
     slots = int(st.get("slots") or 2)
     cur = [int(x) if x else 0 for x in (st.get("equips") or [])][:slots]
@@ -422,6 +459,15 @@ def build_combos(st):
         cur.append(0)
     owned = list(st.get("weapons") or []) + list(st.get("armors") or []) + [g for g in cur if g]
     items = [0] + sorted(set(int(g) for g in owned))
+    # 过滤「零属性件」：次级净化药水(123)、仙灵榴弹(175) 这类被归到武器表的消耗品，
+    # 所有数值字段都是 0、名字也没有后缀效果，选进候选等同于空格，只会让推荐看着莫名其妙。
+    # 当前装备着的保留（否则当前组合会从候选里消失）。
+    try:
+        _zeros = _zero_stat_ids()
+        if _zeros:
+            items = [g for g in items if g == 0 or g not in _zeros or g in cur]
+    except Exception:
+        pass
     # 章节装备池：按当前地图限定候选（装备池来自历史存档统计）
     try:
         _pools = json.load(open(os.path.join(HERE, 'out', 'chapter_pools.json'), encoding='utf-8'))
@@ -792,6 +838,9 @@ def _ctx_sig(st, events):
     parts.append('near=' + ','.join(str(x) for x in _near_eids(st, events)))
     parts.append('hunt=' + _hunt_digest())
     parts.append('states=' + str(st.get('states')))
+    # 候选生成逻辑的版本号：改了 build_combos 的过滤/优先级就把它 +1，
+    # 否则旧签名命中缓存，改动要等下一次装备变化才生效。
+    parts.append('cfg=zs1')
     return '|'.join(parts)
 
 
