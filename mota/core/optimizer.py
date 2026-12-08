@@ -31,7 +31,7 @@
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Sequence
 
 from .enemy_property import ActorView, EnemyProperty
@@ -164,7 +164,7 @@ def enumerate_loadouts(
     allow_dup_counts  id -> 拥有件数；不传则只有「当前已穿 >=2 件」的才允许重复
     """
     cur = list(_norm(current))
-    n = int(slots or len(cur) or 6)
+    n = int(slots) if slots is not None else (len(cur) or 6)
 
     # 补齐/截断到 n 格
     cur = (cur + [0] * n)[:n]
@@ -212,7 +212,6 @@ def enumerate_loadouts(
             if cand.count(item) > max_allowed(item):
                 continue
             combos.add(tuple(cand))
-            break
 
     return sorted(combos)
 
@@ -251,9 +250,12 @@ def evaluate(
             turncount=prop.turncount,
         )
     except NotImplementedError as exc:
+        # 预期的「这条分支还没复刻」——上层应该把它当「暂时算不了」
         return Candidate(equips=eq, error="未实现：%s" % (str(exc),))
     except Exception as exc:                                  # noqa: BLE001
-        return Candidate(equips=eq, error="%s: %s" % (type(exc).__name__, exc))
+        # 非预期异常：可能是实现里的 bug。前缀带 BUG: 以便和「未实现」区分，
+        # 避免所有组合都被静默跳过、上层只看到一个空的 ranked。
+        return Candidate(equips=eq, error="BUG: %s: %s" % (type(exc).__name__, exc))
 
 
 def best_loadout(
@@ -305,8 +307,10 @@ def best_loadout(
             result.skipped.append(cand)
             continue
         if max_hp is not None and cand.damage >= max_hp:
-            cand.error = "会被打死（damage %d >= 生命 %d）" % (cand.damage, max_hp)
-            result.skipped.append(cand)
+            # 用 replace 造一个新对象塞进 skipped —— 不能就地改 cand，
+            # 因为 cand 可能已经被 result.current 引用（当前装备恰好会被打死时）。
+            result.skipped.append(replace(
+                cand, error="会被打死（damage %d >= 生命 %d）" % (cand.damage, max_hp)))
             continue
         result.ranked.append(cand)
 
