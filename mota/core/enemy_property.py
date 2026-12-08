@@ -3134,7 +3134,7 @@ class EnemyProperty:
                 skilldmg += self.summon_injured(
                     self.magicdam(i[3], float(str(i[2]))))
                 self.check_sumalive()
-            elif i[1] in (1, 15, 25, 521, 522, 58, 69, 77):
+            elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77):
                 pass
             else:
                 raise NotImplementedError(
@@ -3169,6 +3169,19 @@ class EnemyProperty:
         sid = i[1]
         if sid == 1:      # 相位鞋
             self.mmiss /= 0.76
+        elif sid == 3:    # 37263335:722-735 勇气勋章主动 到期还原
+            a = i[3]
+            self.oldmshield += 5
+            self.mshield = self.actor.rshield(self.oldmshield)
+            epoxie_a = self.epoxie[a] if a < len(self.epoxie) else None
+            if epoxie_a is not True:
+                if self.mequip_has(137) or self.mequip_has(115):
+                    self.oldeshield[a] += 6
+                    self.oldeshieldcomp[a] -= 6
+                else:
+                    self.oldeshield[a] += 5
+                    self.oldeshieldcomp[a] -= 5
+                self.eshield[a] = self.actor.rshield(self.oldeshield[a])
         elif sid == 521:  # 魔童之爪：Ruby 的 player_end_debuff 里没有 when 521，到期是 no-op
             pass
         elif sid == 522:  # 妖精长枪
