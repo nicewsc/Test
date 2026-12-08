@@ -120,7 +120,16 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
                        装备 139（魔童之爪，37263335:1115-1118 + mdebuff 521）
        ⚠️ 已知差异 1 条：`[139,147,140,145,8,8]`
           Python damage=9999999999999（判定打不过）、Ruby=2698（3~4 回合）、turncount 3 vs 4
-          怀疑：mdebuff 521 每回合 -0.6 后 mhitrate 变负时 `mturn_damage` 的语义
+          已排查（2026-12-08）：
+            · 两边 eatimes 判定（5552905:610-623 vs Python:1297-1312）逻辑一致
+            · 两边 first_sign 都是无条件 true（96098059:1792）
+            · 139 的 mdebuff 是 [3,521,24,0,true]，mcleardebuff 里 when 521 每回合 mhitrate -= 0.6
+              （37263335:794-795），初始 1.0 → player_first_active 后 1.6
+            · Python 跑完 mhitrate=-0.2 → mturn_damage 归零 → ftd=0 → 走「打不过」分支
+          未定位：Ruby 那边 mhitrate 的衰减路径。怀疑点——
+            mdebuff 里的元素不会被移除，521 会一直留在数组里每回合 -0.6；
+            若 Ruby 在 player_end_debuff / mcleardebuff 之后有清理，或 mturn_damage
+            在负 mhitrate 时有别的兜底，就会走出正伤害。需要 trace 回合循环才能定。
           已写进 test_scan.py 的 KNOWN_DIFF（只能减不能增，出现新的不匹配会失败）
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
