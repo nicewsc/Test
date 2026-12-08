@@ -324,13 +324,30 @@ def serve(io_dir: str | None = None, once: bool = False,
     resp_path = os.path.join(io_dir, RESP)
     beat_path = os.path.join(io_dir, BEAT)
 
+    def beat() -> None:
+        """写心跳。Ruby CALC 是每轮都写；core 也要在空闲时写，
+        否则 panel 把 MAX_IDLE 降下来后会误判卡死、反复重启。"""
+        try:
+            with open(beat_path, "w", encoding="ascii") as f:
+                f.write("%.0f\n" % time.time())
+        except OSError:
+            pass
+
     state: State | None = None
     world_mtime = None
     last_seq = None
+    last_beat = 0.0
     _LOG_IO[0] = io_dir
     _log(io_dir, "core calc service start（io=%s）" % io_dir)
+    beat()
 
     while True:
+        # 空闲也每 5 秒写一次心跳（和 Ruby CALC 的节奏对齐）
+        now = time.time()
+        if now - last_beat >= 5.0:
+            beat()
+            last_beat = now
+
         req = _read_request(io_dir)
         if req is None:
             if once:
@@ -378,6 +395,8 @@ def serve(io_dir: str | None = None, once: bool = False,
             pass
 
         last_seq = seq
+        beat()
+        last_beat = time.time()
         if once:
             return 0
 
