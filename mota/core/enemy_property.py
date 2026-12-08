@@ -100,7 +100,7 @@ FIRST_ACTIVE_EQUIPS: dict[int, str] = {
     67: "1336-1338",
     31: "1342-1344",
 }
-FIRST_ACTIVE_IMPLEMENTED = frozenset({150, 21, 139, 42})
+FIRST_ACTIVE_IMPLEMENTED = frozenset({150, 21, 139, 42, 170, 180})
 
 
 class ActorView:
@@ -362,6 +362,7 @@ class EnemyProperty:
         self.turncount = 0
         self.nowin = 0
         self.jgbcheck = False
+        self.flscheck = False
 
     # ------------------------------------------------------------------ 工具
 
@@ -427,14 +428,13 @@ class EnemyProperty:
             return value[q] if 0 <= q < len(value) else None
         return value
 
-    def _add_edamage(self, delta: float) -> None:
-        """`Self#edamage+=`（5552905:18-38）：护盾吸收 + 记录 `@havedamage`。
+    def _set_edamage(self, new: float) -> None:
+        """Ruby `self.edamage=` setter（5552905:18-38）。
 
-        Ruby 里 `self.edamage += x` 走 setter，而 `@edamage -= x` 走实例变量。
-        只有 setter 会更新 `@havedamage` / `@alldamage`，所以这里的区分很重要
-        （227 样本的 `havedamage=true` 就是靠这个）。
+        `self.edamage=X` 与 `@edamage=X` 不同：setter 会做护盾/魔防吸收并
+        置 @havedamage / @alldamage（如对 A 哨兵 `self.edamage=9999999999999`
+        会让 havedamage 变 true）。`@edamage=` 才是绕过 setter 的裸赋值。
         """
-        new = self.edamage + delta
         if new > self.edamage:
             dam = new - self.edamage
             if self._est(333):
@@ -450,6 +450,15 @@ class EnemyProperty:
                 self.alldamage += dam
                 self.havedamage = True
         self.edamage = new
+
+    def _add_edamage(self, delta: float) -> None:
+        """`Self#edamage+=`（5552905:18-38）：护盾吸收 + 记录 `@havedamage`。
+
+        Ruby 里 `self.edamage += x` 走 setter，而 `@edamage -= x` 走实例变量。
+        只有 setter 会更新 `@havedamage` / `@alldamage`，所以这里的区分很重要
+        （227 样本的 `havedamage=true` 就是靠这个）。
+        """
+        self._set_edamage(self.edamage + delta)
 
     def _est_set(self, key: int, value: Any) -> None:
         self.estatus[key] = value
@@ -542,6 +551,9 @@ class EnemyProperty:
         if self.area:
             raise NotImplementedError(
                 "@area 非空（范围光环/上帝之手）未复刻：96098059:28-37")
+        # 怪物技能预处理（scope5 展开）：96098059:38-125。必须在快照/基础值之前做，
+        # 因为后面所有数组都按展开后的 @elist 建立。
+        self._expand_summon_teams()
 
         # ---------------------------------------------------------- 玩家快照
         self.mskill = [0] * len(actor.skills)
@@ -618,7 +630,17 @@ class EnemyProperty:
             self.edead.append(False)
             self.ehudun.append(0)
             if i < len(self.emirror) and self.emirror[i] is not None:
-                raise NotImplementedError("幻象属性（@emirror）未复刻：96098059:259-270")
+                # 幻象设置 96098059:259-270
+                a = str(self.emirror[i]).split("-")
+                self.enodamage[i] *= float(a[1]) / 100
+                self.enomagic[i] *= float(a[1]) / 100.0
+                self.emakedamage[i] *= float(a[0]) / 100
+                self.ea[i] *= 1 + self._var(361) / 100.0   # var361 缺省按 0
+                self.ecombo[i] += int(self._var(362))      # var362 缺省按 0
+                self.emaxhp[i] *= float(a[2]) / 100
+                self.ehp[i] *= float(a[2]) / 100
+                self.ea[i] *= float(a[3]) / 100
+                self.ed[i] *= float(a[4]) / 100
 
         # ---------------------------------------------------------- 玩家派生量
         self.mcombo = actor.atkspeed
@@ -671,17 +693,19 @@ class EnemyProperty:
                 desc = self._skill_description(sid)
                 has_v = "\\v" in desc
                 if scope == 5:
-                    raise NotImplementedError(
-                        "scope==5 的召唤/分队技能未复刻：96098059:323、技能 %d" % sid)
+                    # 96098059:323-327：注册阶段 scope5 只推进 kk，不登记技能。
+                    # （通灵召唤/小队等的 elist 展开在 battle_init 开头已做，
+                    #   见 _expand_summon_teams。）
+                    if has_v:
+                        kk += 1
+                    continue
                 if scope in (3, 4):
                     if has_v:
                         kk += 1
                         parts = self._name_parts(q)
-                        if kk >= len(parts):
-                            raise NotImplementedError(
-                                "技能 %d 的 name.split(':')[%d] 越界：96098059:331"
-                                % (sid, kk))
-                        self.eskill[q][sid] = parts[kk]
+                        # 96098059:331：越界时 Ruby 存 nil → 技能视为不存在。
+                        if kk < len(parts):
+                            self.eskill[q][sid] = parts[kk]
                     else:
                         self.eskill[q][sid] = 0
                 if scope <= 2:
@@ -689,6 +713,9 @@ class EnemyProperty:
                         kk += 1
                         parts = self._name_parts(q)
                         if kk >= len(parts):
+                            # 96098059:339-340：scope<=2 越界时 Ruby 对 nil 调
+                            # split 会 NoMethodError 崩溃，参考计算器同样会崩，
+                            # 保留显式报错。
                             raise NotImplementedError(
                                 "技能 %d 的 name.split(':')[%d] 越界：96098059:339"
                                 % (sid, kk))
@@ -720,8 +747,16 @@ class EnemyProperty:
         if self.mequip_has(31) and self._switch(232):
             raise NotImplementedError(
                 "暗影邪典（装备 31 + switch232）未复刻：96098059:405-412")
+        # 96098059:413-455：暴击装。ctrate 只受 212（腐蚀之球，未复刻）影响，
+        # 样本里恒为 0；其它暴击装命中仍报错。
+        ctrate = 0.0
+        if self.mequip_has(212):            # 96098059:414-416 腐蚀之球
+            raise NotImplementedError("腐蚀之球（212）ctrate 未复刻：96098059:413-416")
+        if self.mequip_has(170):            # 96098059:453-455 金箍棒
+            if self.mcrit == 1:
+                self.mcrit *= 1.2 + ctrate
         for eid in (75, 89, 172, 228, 152, 63, 51, 216, 131, 189,
-                    222, 125, 124, 118, 229, 170, 166, 151, 197, 114, 165, 174):
+                    222, 125, 124, 118, 229, 166, 151, 197, 114, 165, 174):
             if self.mequip_has(eid):
                 raise NotImplementedError(
                     "装备 %d 的 battle_init 被动未复刻：96098059:378-477" % eid)
@@ -754,7 +789,10 @@ class EnemyProperty:
             203, 280, 210, 261, 212, 244, 66, 70, 217, 223, 373, 245, 309, 323,
             293,
         )
-        implemented_passives = (6, 31, 72)
+        implemented_passives = (
+            4, 5, 6, 9, 13, 14, 18, 21, 31, 32, 45, 46, 54, 55, 68,
+            72, 153, 203, 223, 280,
+        )
         for q in range(n):
             self.edebuff[q] = []
             self.firstmiss[q] = 0
@@ -762,6 +800,24 @@ class EnemyProperty:
             self.epassbreak[q] = 0
             for sid in passive_ids:
                 if not self.have_skill(q, sid):
+                    continue
+                if sid == 3:
+                    # 亡灵协同（96098059:644-663，内联不是 enemy_new_pass）
+                    self.ehp[q] *= 1 + int(self.eskill[q][3]) * (self._var(163) - 1) / 100.0
+                    self.emaxhp[q] = self.ehp[q]
+                    for eq in self.mequip:                # 96098059:647-654
+                        if eq == 6:
+                            self.ea[q] -= 4
+                        elif eq == 15:
+                            self.ea[q] -= 40
+                    if self._var(226) != 0 and self._v226(18) is not None:
+                        raise NotImplementedError(
+                            "协同克星（var226[18]）未复刻：96098059:655-662")
+                    continue
+                if sid == 70:
+                    # 破甲熔炎（96098059:825-827）：只登记 debuff，
+                    # 叠层在 first_attack_debuff（65115778:1981-2017）
+                    self.edebuff[q].append([999, 70, 0, q])
                     continue
                 if sid in implemented_passives:
                     self.enemy_new_pass(q, sid)
@@ -839,12 +895,30 @@ class EnemyProperty:
         if self.actor.check_buff(7):
             raise NotImplementedError("微光披风/蝴蝶/幽冥披巾未复刻：96098059:1110-1116")
 
-        # 先手判定（96098059:1117-1137）：样本装备都不在列表里
+        # 先手判定（96098059:1117-1137）
+        tdcheck = True
+        tdcheck2 = False
+        if self.mequip_has(68):                              # 闪烁匕首
+            tdcheck2 = True
+        for eid in (38, 61, 218, 219, 220, 222, 223, 171, 182):
+            if self.mequip_has(eid) and self._var_elem(181, eid) == -1:
+                tdcheck2 = True                              # 1121-1129
+        if self.mequip_has(170) or self.mequip_has(180) \
+                or self.mequip_has(217) or self.mequip_has(229):
+            tdcheck2 = True                                  # 1130 自动夺取先手
+        if self.mequip_has(233) and self._var_elem(181, 233) == -1:  # 1131-1136
+            if self._var_elem(181, 186) is not None and self._var_elem(181, 186) >= 20 \
+                    or self._var_elem(181, 67) is not None and self._var_elem(181, 67) >= 20:
+                tdcheck2 = True
+                self.afterevent.append([105, 20])
+                self._est_set(233, True)
         # 跳刀/黑皇杖/猎鹰/希瓦/永世法衣（96098059:1138-1187）
-        for eid in (74, 156, 195, 211, 233):
-            if self.mequip_has(eid) and self._var_list(181, eid, None) == -1:
+        for eid in (74, 156, 195, 211):
+            if self.mequip_has(eid) and self._var_elem(181, eid) == -1:
                 raise NotImplementedError(
                     "先手装备 %d 未复刻：96098059:1138-1187" % eid)
+        if self.mequip_has(211):
+            raise NotImplementedError("永世法衣 estatus301 未复刻：96098059:1185-1187")
 
         # 我方核心被动（96098059:1188-1260）：var284=227（冰川1）
         if self._switch(206):
@@ -888,22 +962,94 @@ class EnemyProperty:
             self.mturn = 0
 
         # -------------------------------------------- 怪物行动列表 96098059:1337-1621
+        # $game_player.opacity 假设：battle_ref 两种输入里玩家都不隐身（255），
+        # 与既有 konghe/map_dam 的「事件状态缺失」假设同源；真隐身存档会走
+        # 不到的分支，由 gold 差分兜底。
+        player_hidden = False
         for q in range(n):
             if q < len(self.emirror) and self.emirror[q] is not None:
                 parts = str(self.emirror[q]).split("-")
-                if len(parts) <= 5:
+                if len(parts) <= 5:                       # 1340 幻象不能用主动技能
                     continue
             for pair, sid in enumerate(zdskill[q]):
                 skilldmg = 0.0
                 self.efight[q].append(sid)
                 self.efightvalue[q].append(zdvalue[q][pair])
-                if sid in (7, 12, 16, 58, 211, 241, 393):
-                    # 这些技能会在行动列表里展开成多次；样本不涉及
+                hidden_or_mzm = (
+                    (player_hidden and self.mturn != -1 and not self.firstdizzy)
+                    or mzmcheck or self.ecanspell[q] > 0)
+                if sid == 7:                              # 1348-1350 奥术飞弹×3
+                    for _ in range(2):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(zdvalue[q][pair])
+                elif sid == 12:                           # 1351-1354 炎爆术×7
+                    for _ in range(6):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(zdvalue[q][pair])
+                elif sid == 16:                           # 1355-1358 烈焰之拳
+                    for _ in range(int(zdvalue[q][pair].split("-")[0]) - 1):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(zdvalue[q][pair])
+                elif sid == 24:                           # 1359-1374 凤凰冲击
+                    if hidden_or_mzm:
+                        self.efight[q].pop()
+                        self.efightvalue[q].pop()
+                        continue
+                    if tdcheck2 and self.mturn != -1 and not self.firstdizzy:
+                        self.efight[q].pop()
+                        self.efightvalue[q].pop()
+                        tdcheck = False
+                        continue
+                    self.mturn = -1                       # 怪物夺取先手
+                    skilldmg += self.magicdam(q, float(zdvalue[q][pair]))
+                    self.efight[q].pop()
+                    self.efightvalue[q].pop()
+                elif sid == 169:                          # 1375-1388 暗影冲刺
                     raise NotImplementedError(
-                        "怪物技能 %d 的行动列表展开未复刻：96098059:1347-1586" % sid)
+                        "暗影冲刺（169）行动列表未复刻：96098059:1375-1388")
+                elif sid == 36:                           # 1389-1403 突进
+                    if hidden_or_mzm:
+                        self.efight[q].pop()
+                        self.efightvalue[q].pop()
+                        continue
+                    if tdcheck2 and self.mturn != -1 and not self.firstdizzy:
+                        self.efight[q].pop()
+                        self.efightvalue[q].pop()
+                        tdcheck = False
+                        continue
+                    self.mturn = -1                       # 怪物夺取先手
+                    self.mxuanyun(int(self.efightvalue[q][self.eturn[q]]))
+                    self.efight[q].pop()
+                    self.efightvalue[q].pop()
+                elif sid == 58:                           # 1404-1407 烈火精灵
+                    for _ in range(int(zdvalue[q][pair].split("-")[0]) - 1):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(zdvalue[q][pair])
+                elif sid == 60:                           # 1408-1412 嗜血术
+                    self.efightvalue[q][-1] += "-" + str(len(self.elist) - 1)
+                    for j in range(len(self.elist) - 1):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(
+                            zdvalue[q][pair] + "-" + str(len(self.elist) - 2 - j))
+                elif sid in (79, 181):                    # 1413-1421 法力虚空/黑洞
+                    a = self.efight[q][-1]
+                    b = self.efightvalue[q][-1]
+                    self.efight[q].pop()
+                    self.efightvalue[q].pop()
+                    for _ in range(int(str(b).split("-")[2]) - 1):
+                        self.efight[q].append(0)
+                        self.efightvalue[q].append("")
+                    self.efight[q].append(a)
+                    self.efightvalue[q].append(b)
+                elif sid in (220, 397, 222, 235, 269, 248, 287, 241, 393,
+                             172, 87, 365, 94, 208, 211, 339, 284, 391):
+                    raise NotImplementedError(
+                        "怪物技能 %d 的行动列表分支未复刻：96098059:1422-1586" % sid)
+                # 1587-1618 的公共尾部：buff34/腾焰斗篷在本样本恒为无效果；
+                # 永世法衣(211)未装备；mofang 抵消由 _add_edamage 的 setter 语义完成
                 self._add_edamage(float(skilldmg))
             if not self.efight[q]:
-                self.efight[q].append(0)
+                self.efight[q].append(0)                  # 1620 第一回合预处理
 
         # 绝对先手（96098059:1624-1661）
         for q in range(n):
@@ -914,14 +1060,46 @@ class EnemyProperty:
             if self.got_p(288):
                 raise NotImplementedError("分则能成（288）未复刻：96098059:1635-1641")
 
-        if self.mequip_has(170) or self.mequip_has(180):
-            raise NotImplementedError("金箍棒/黯灭未复刻：96098059:1665-1669")
-        if self.mequip_has(217) or self.mequip_has(229):
-            raise NotImplementedError("阿哈利姆之书/怪蛇未复刻：96098059:1667-1672")
-        if self.mequip_has(171) or self.mequip_has(182):
-            raise NotImplementedError("缚灵锁未复刻：96098059:1673-1677")
-        if self.mequip_has(68):
-            raise NotImplementedError("闪烁匕首未复刻：96098059:1731-1742")
+        # 96098059:1665-1677 金箍棒/黯灭/阿哈利姆之书/怪蛇/缚灵锁判断
+        if (self.mequip_has(170) or self.mequip_has(180)) and tdcheck:
+            self.jgbcheck = True               # 1665-1666
+        elif self.mequip_has(217) and not tdcheck:
+            self.afterevent.append([105, 0])   # 1667-1668
+        if self.mequip_has(229) and tdcheck:
+            self.afterevent.append([38, 0.9 * self.actor.str])   # 1670-1671
+        if self.mequip_has(171) and self._var_elem(181, 171) == -1 and not tdcheck:
+            self.flscheck = True               # 1673-1674
+        elif self.mequip_has(182) and self._var_elem(181, 182) == -1 and not tdcheck:
+            self.flscheck = True               # 1675-1676
+        if self.mturn < 0:
+            # 96098059:1678-1728 怪物先手回合：玩家回血/回蓝照常结算，
+            # 然后执行怪物的先手技能（暗杀 115 / 瘟疫之触 260）
+            self.edamage -= self.mrecover(self.mhpre)
+            self.spcost -= self.manareply(self.mmanare)
+            for q in range(len(self.elist)):
+                if self.have_skill(q, 115):
+                    raise NotImplementedError("暗杀（115）未复刻：96098059:1682-1706")
+                if self.have_skill(q, 260):
+                    raise NotImplementedError("瘟疫之触（260）未复刻：96098059:1707-1727")
+        else:
+            # 96098059:1729-1742 玩家保持先手时的跳刀突击
+            if self.mequip_has(68) and tdcheck:
+                for q in range(len(self.elist)):
+                    if self.mlevel < 26:
+                        self.edebuff[q].append([1, 1, 0, 0, False])
+                        self.enodamage[q] *= 1.9
+                        self.enodamagecomp[q] *= 1.9
+                        self.enomagic[q] *= 1.15
+                        self.enomagiccomp[q] *= 1.15
+            # 96098059:1743-1780 骑士剑/五锋长剑/先锋盾/天堂之戟/盛势闪光等
+            for eid in (38, 61, 222, 223):
+                if self.mequip_has(eid) and self._var_elem(181, eid) == -1:
+                    raise NotImplementedError(
+                        "装备 %d 的先手增益未复刻：96098059:1743-1767" % eid)
+            for eid in (218, 219, 220):
+                if self.mequip_has(eid) and self._var_elem(181, eid) != -1:
+                    raise NotImplementedError(
+                        "装备 %d 的先手增益未复刻：96098059:1768-1780" % eid)
 
         self.first_sign = True
         self.turncount = 0
@@ -935,19 +1113,100 @@ class EnemyProperty:
                 self.ehp[q] *= 1.2
         if not self.battlesw:
             return
-        # battle_finished 之后的先手附加（96098059:1808-1945）样本用不到
-        if self.mequip_has(182) or self.mequip_has(171) or self.mequip_has(173):
-            raise NotImplementedError("缚灵锁/阿托斯先手未复刻：96098059:1808-1818")
-        if self.mequip_has(114):
+        # battle_finished 之后的先手附加（96098059:1808-1945）
+        if self.mequip_has(182) and self._var_elem(181, 182) == -1:
+            # 96098059:1808-1811 超凡缚灵锁：mdebuff 304 + estatus304
+            self.mdebuff.append([5, 304, self.ehp[self.rtarget],
+                                 self.rtarget, False])
+            self._est_set(304, self.rtarget)
+        elif self.mequip_has(171) and self._var_elem(181, 171) == -1:
+            self.mdebuff.append([3, 300, self.ehp[self.rtarget],
+                                 self.rtarget, False])
+        elif self.mequip_has(173) and self._var_elem(181, 173) == -1:
+            self.mdebuff.append([3, 301, self.ehp[self.rtarget],
+                                 self.rtarget, False])
+        if self.mequip_has(114):              # 96098059:1819-1824 突破速度
             raise NotImplementedError("突破速度未复刻：96098059:1819-1824")
-        if self.actor.check_buff(6):
+        if self.actor.check_buff(6):          # 96098059:1826-1830 诡计之雾
             raise NotImplementedError("诡计之雾破隐未复刻：96098059:1826-1830")
+        if self._v226(33) >= 5:               # 96098059:1831-1833 鸿蒙仙体
+            self.afterevent.append([105, 0])
         for eid in (188, 194, 136, 155, 193, 128):
             if self.mequip_has(eid):
                 raise NotImplementedError(
                     "破隐/否决装备 %d 未复刻：96098059:1834-1945" % eid)
 
     # ------ battle_init 内部工具
+
+    def _evlist_at(self, q: int) -> Any:
+        """`@evlist[q]`：scope5 展开后 evlist 不会跟着变长，越界视为 nil。"""
+        return self.evlist[q] if 0 <= q < len(self.evlist) else None
+
+    def _expand_summon_teams(self) -> None:
+        """`96098059_★战斗属性初始化.rb:38-125`：scope5 技能的 elist 展开。
+
+        kk 按该怪技能表里「描述带 \\v 的技能」逐个推进（40-41 行），scope5
+        分支取 `name.split(':')[kk]` 做参数。已复刻的分支：30/64（通灵召唤/
+        小队）、135/288（结阵作战/分则能成）、49（倒影）；41/138/179/249
+        涉及地图事件统计或未在样本出现，命中即报错。
+        """
+        q = 0
+        while q < len(self.elist):
+            kk = 0
+            for sid in self._enemy_skill_ids(q):
+                skill = self.state.skill(sid)
+                desc = self._skill_description(sid)
+                if "\\v" in desc:
+                    kk += 1
+                if attr_of(skill, "scope", 0) != 5:
+                    continue
+                if q < len(self.emirror) and self.emirror[q] is not None:
+                    continue                          # 42 行：幻象不能用技能
+                parts = self._name_parts(q)
+                arg = parts[kk] if kk < len(parts) else None
+                if arg is None:
+                    # 46 行：Ruby 里 a=nil 后 a.split 会崩，保留报错
+                    raise NotImplementedError(
+                        "scope5 技能 %d 的 name.split(':')[%d] 越界：96098059:46"
+                        % (sid, kk))
+                if sid in (30, 64):                   # 45-57 行 通灵召唤/小队作战
+                    if sid == 64:
+                        del self.elist[q]
+                        q -= 1
+                    for unit in arg.split("&"):
+                        b = unit.split("-")
+                        for _ in range(int(b[1])):
+                            self.elist.append(int(b[0]))
+                elif sid in (135, 288):               # 58-76 行 结阵作战/分则能成
+                    del self.elist[q]
+                    del self.evlist[q]
+                    q -= 1
+                    count = 0
+                    for unit in arg.split("&"):
+                        if count == 0:
+                            self._est_set(135, unit)
+                            count += 1
+                            continue
+                        b = unit.split("-")
+                        for _ in range(int(b[1])):
+                            self.elist.append(int(b[0]))
+                            self.evlist.append(self._evlist_at(q + 1))
+                elif sid == 49:                       # 85-88 行 倒影
+                    self.emirror.append("100-100-100-100-100")
+                    self.elist.append(144)
+                    self.evlist.append(self._evlist_at(q))
+                elif sid == 41:                       # 77-84 行 惑幻
+                    raise NotImplementedError("惑幻（41）未复刻：96098059:77-84")
+                elif sid == 138:                      # 89-99 行 神圣劝化
+                    raise NotImplementedError("神圣劝化（138）未复刻：96098059:89-99")
+                elif sid == 179:                      # 100-102 行 生机裂变
+                    raise NotImplementedError("生机裂变（179）未复刻：96098059:100-102")
+                elif sid == 249:                      # 103-120 行 自然的呼唤
+                    raise NotImplementedError("自然的呼唤（249）未复刻：96098059:103-120")
+                else:
+                    raise NotImplementedError(
+                        "scope5 技能 %d 未复刻：96098059:44-121" % sid)
+            q += 1
 
     def _tuihua(self) -> bool:
         return bool(self.state.__dict__.get("tuihua", False))
@@ -988,7 +1247,7 @@ class EnemyProperty:
         `battle_init` 后 ehp 与 emaxhp 相等，可反证 hunt=0。
         """
         for q in range(len(self.elist)):
-            if self.evlist[q] in (0, None):
+            if self._evlist_at(q) in (0, None):
                 continue
             self.ehp[q] = self.ehp[q] - 0.0
 
@@ -1005,10 +1264,14 @@ class EnemyProperty:
     # ------------------------------------------------------------------ 取数
 
     def have_skill(self, q: int, sid: int) -> bool:
-        """`5552905_战斗流程定义.rb:2148`：`@eskill[q][sid] != nil`。"""
+        """`5552905_战斗流程定义.rb:2148`：`@eskill[q][sid] != nil`。
+
+        注意是「值非 nil」而不是「键存在」：怪物名 split(':') 越界时 Ruby
+        存进去的是 nil（`96098059:331`），此时 have_skill 为 false。
+        """
         if self.epassbreak[q] > 0:
             return False
-        return sid in self.eskill[q]
+        return self.eskill[q].get(sid) is not None
 
     def got_p(self, val: int) -> bool:
         """`5552905_战斗流程定义.rb:2341`：`element_ranks[val] == 1`。"""
@@ -1110,8 +1373,42 @@ class EnemyProperty:
                         self.ehp[self.rtarget] -= self.mrealdam(
                             self.rtarget, self.mtd_extra(self.rtarget))
                     if self.mequip_has(85) or self.mequip_has(182):
-                        raise NotImplementedError(
-                            "漩涡闪电链/超凡缚灵锁未复刻：5552905:154-182")
+                        # 5552905:154-182 漩涡/超凡缚灵锁闪电链
+                        if self.mequip_has(182):
+                            count = mcount = 9
+                            dam = 0.01 * self.ma
+                            rate = 0.9
+                        else:
+                            count = mcount = 5
+                            dam = 800
+                            rate = 0.8
+                        j = self.rtarget - 1
+                        if j < 0:
+                            j = len(self.elist) - 1
+                        while count > 0:
+                            if self.mequip_has(182):
+                                hit = ((self.ehp[j] > 0 or self._est(312) is True)
+                                       and not self.have_skill(j, 66)
+                                       and not self.have_skill(j, 81))
+                            else:
+                                hit = ((self.ehp[j] > 0 or self._est(312) is True)
+                                       and self.ebkb[j] == 0
+                                       and not self.have_skill(j, 81))
+                            if hit:
+                                self.ehp[j] -= self.mrealdam(
+                                    j, dam * self.enopuredam[j]
+                                    * (rate ** (mcount - count)) * self.mhitrate
+                                    * self.enemy_miss(j) * self.mturn_combo_ok(j))
+                                count -= 1
+                                # 军团作战/永恒天锁：多弹一段
+                                if self.got_p_val(self.elist[j], 157) \
+                                        or self._est(304) == j:
+                                    j += 1
+                            j -= 1
+                            if j < 0:
+                                j = len(self.elist) - 1
+                            if j == self.rtarget:
+                                break
                     self.ehp[self.rtarget] -= self.mturn_damageyuri(self.rtarget)
                 else:
                     if self.mcanattack > 0:
@@ -1193,15 +1490,54 @@ class EnemyProperty:
                                 if self._est(301) is None:
                                     self.ehp[q] += self.erecover(q, evamd * self.evampire[q])
                                 if self.have_skill(q, 37):
-                                    raise NotImplementedError("盛宴未复刻：5552905:298-320")
+                                    # 5552905:298-320 盛宴：按玩家最大生命百分比
+                                    # 反噬物理伤害并治疗自身
+                                    wx = 1.0
+                                    if self._var(226) != 0 and self._v226(24) >= 1:
+                                        wx *= 1 - 0.05 * self._v226(24)
+                                    if self.mequip_has(12) and self.mlevel < 16:
+                                        wx *= 0.55
+                                    if self.mequip_has(163) and self.mlevel < 26:
+                                        wx *= 0.45
+                                    esyd = self.epoison_physical(
+                                        q, wx * self.mmaxhp
+                                        * float(self.eskill[q][37]) / 100.0
+                                        * self.ecombo[q])
+                                    if self._est(333):
+                                        esyd = 0
+                                    elif mofang2 >= esyd and esyd > 0:
+                                        mofang2 -= esyd
+                                        esyd = 0
+                                    elif esyd > 0:
+                                        esyd -= mofang2
+                                        mofang2 = 0
+                                    if self._est(301) is None:
+                                        self.ehp[q] += self.erecover(q, esyd)
                                 a = self.summon_injured(a)
                                 self._add_edamage(a)
                                 if self.have_ally_for_skill():
                                     raise NotImplementedError("心控挡刀未复刻：5552905:323-334")
-                                for sid in (78, 154, 141, 217):
+                                for sid in (154, 141, 217):
                                     if self.have_skill(q, sid):
                                         raise NotImplementedError(
                                             "怪物技能 %d 未复刻：5552905:335-417" % sid)
+                                if self.have_skill(q, 78):
+                                    # 5552905:335-353 法力损毁：削蓝并转化为伤害
+                                    value = str(self.eskill[q][78]).split("-")
+                                    fqxg = 1.0
+                                    if self._var(226) != 0 and self._v226(24) >= 1:
+                                        fqxg *= 1 - 0.05 * self._v226(24)
+                                    if self.mequip_has(12) and self.mlevel < 16:
+                                        fqxg *= 0.55
+                                    if self.mequip_has(163) and self.mlevel < 26:
+                                        fqxg *= 0.45
+                                    if self._no_summon():
+                                        val2 = fqxg * float(value[0]) \
+                                            * self.ecombo[q] * self.player_miss(q)
+                                        val2 = min(self.actor.sp - self.spcost, val2)
+                                        self.spcost += val2
+                                        self._add_edamage(self.epoison_physical(
+                                            q, fqxg * val2 * float(value[1])))
                             else:
                                 tdam = self.summon_injured(self.eturn_damage2(q))
                                 self._add_edamage(tdam)
@@ -1210,8 +1546,18 @@ class EnemyProperty:
                                 if self.edizzy[q] > 0:
                                     self.edizzy[q] -= 1
                             self.check_sumalive()
-                            for key, label in ((102, "治愈图腾"), (309, "固定回血"),
-                                               (256, "再装填"), (287, "生命献祭"),
+                            if self._est(102) is not None:
+                                raise NotImplementedError("治愈图腾未复刻：5552905:426-431")
+                            if self._est(309) is not None \
+                                    and self._est(309).get(q) is not None:
+                                # 5552905:432-437 固定回血
+                                self.ehp[q] += self.erecover(
+                                    q, self._est(309).get(q))
+                                if self.check_player_nec():
+                                    raise NotImplementedError(
+                                        "鬼魅形态回血未复刻：5552905:434-436")
+                            for key, label in ((256, "再装填"),
+                                               (287, "生命献祭"),
                                                (315, "自然之助")):
                                 if self._est(key) is not None:
                                     raise NotImplementedError(
@@ -1221,17 +1567,19 @@ class EnemyProperty:
                                 if self.epassbreak[q] == 0:
                                     for j in self.epassskill[q]:
                                         self.enemy_gain_pass(q, j)
-                    if self._est(104) is not None:
-                        raise NotImplementedError("狂战士之血还原未复刻：5552905:473-475")
-                    if self.edamage >= self.mhp:
-                        if self.actor.check_buff(7) and self.mturn >= 0:
-                            raise NotImplementedError("影刃破隐未复刻：5552905:476-497")
-                    if self.ehp[q] <= 0 and not self.edead[q]:
-                        self.enemy_dead(q)
-                    if self.edebuff[q] and (self.ehp[q] > 0 or self._est(312) is True):
-                        self.ecleardebuff(q)
-                    if self.ehp[q] <= 0 and not self.edead[q]:
-                        self.enemy_dead(q)
+                if self._est(104) is not None:
+                    raise NotImplementedError("狂战士之血还原未复刻：5552905:473-475")
+                if self.edamage >= self.mhp:
+                    if self.actor.check_buff(7) and self.mturn >= 0:
+                        raise NotImplementedError("影刃破隐未复刻：5552905:476-497")
+                # 5552905:498-505：死亡处理在门外——玩家阶段被打死的怪
+                # （如 mtd_extra 追伤）也会在这里触发 enemy_dead（超新星）
+                if self.ehp[q] <= 0 and not self.edead[q]:
+                    self.enemy_dead(q)
+                if self.edebuff[q] and (self.ehp[q] > 0 or self._est(312) is True):
+                    self.ecleardebuff(q)
+                if self.ehp[q] <= 0 and not self.edead[q]:
+                    self.enemy_dead(q)
                 self.eturn[q] += 1
                 self.eturnr[q] += 1
                 q -= 1
@@ -1304,9 +1652,9 @@ class EnemyProperty:
                 if self.eatimes[q] < 0:
                     self.eatimes[q] = 0
             elif self.have_skill(q, 245):
-                self.edamage = 0
+                self._set_edamage(0)          # 5552905:617 setter
             else:
-                self.edamage = 9999999999999
+                self._set_edamage(9999999999999)   # 5552905:619 setter
                 self.nowin = 1
                 self.battle_end()
                 return
@@ -1349,9 +1697,48 @@ class EnemyProperty:
             self.ehp[rt] = 0
             saver = rt
             self.speical_init()
+            sa = [0] * n
             for q in range(n):
-                if self.ehp[q] > 0 and q != rt:
-                    raise NotImplementedError("多怪对 A 未复刻：5552905:712-754")
+                if self.ehp[q] > 0 and q != rt and not self.have_skill(q, 245):
+                    # 5552905:712-754 多怪对 A：其它怪在这段时间也会攻击
+                    if self.eatimes2[q] == -1:
+                        l = self.eatimes[rt] + 1
+                    else:
+                        l = min(self.eatimes[rt], self.eatimes2[q]) + 1
+                    self._add_edamage(self.etd[q] * l)
+                    if self._v226(45) >= 1:                   # 荆棘迷宫
+                        raise NotImplementedError(
+                            "多怪对 A 荆棘迷宫未复刻：5552905:721-730")
+                    self.normal_battle_eattack(q, l)
+                    sa[q] = self.ehp[q]
+                    self.ehp[q] -= (self.pcs[q] + self.getd[q] + self.esd[q]
+                                    + self.lsvar[q]) * l
+                    if self.ehp[q] <= 0:
+                        self.enemy_dead(q)
+                    elif sa[q] != self.ehp[q]:
+                        ftd = self.mtd[q] - self.getd[q]
+                        if ftd > self.ehp[q] + self.ehudun[q]:
+                            self.eatimes[q] = 0
+                        else:
+                            self.eatimes[q] = int(
+                                (self.ehp[q] + self.ehudun[q] - ftd)
+                                / self.mtd[q]) + 1
+                            if (self.eatimes[q] - 1) * self.mtd[q] + ftd \
+                                    >= self.ehp[q] + self.ehudun[q]:
+                                self.eatimes[q] -= 1
+                            if self.eatimes[q] < 0:
+                                self.eatimes[q] = 0
+                        if self.pcs[q] + self.esd[q] > 0:
+                            self.eatimes2[q] = int(
+                                (self.ehp[q] + self.ehudun[q])
+                                / (self.pcs[q] + self.esd[q]))
+                            if self.eatimes2[q] * (self.pcs[q] + self.esd[q]) \
+                                    >= self.ehp[q] + self.ehudun[q]:
+                                self.eatimes2[q] -= 1
+                            if self.eatimes2[q] < 0:
+                                self.eatimes2[q] = 0
+                        else:
+                            self.eatimes2[q] = -1
             self.enemy_dead(saver)
         self.nowin = 0
         if self.soulcost > self._var(197):
@@ -1364,29 +1751,87 @@ class EnemyProperty:
         self.lighthammer = 0
 
     def after_battle(self, q: int) -> float:
-        """`5552905:1161`：对 A 前的吸血/回血修正。样本没有吸血。"""
-        d = 0
+        """`5552905:1161`：对 A 前的吸血/回血修正。
+
+        已实现：吸血（1165-1177）、反击的 lsvar（1178-1179）、
+        盛宴（1180-1202）、固定回血 estatus309（1220-1222）。
+        """
+        d = 0.0
+        mofang3 = self.mofang
         if self.evampire[q] > 0 and not self.have_skill(q, 104):
-            raise NotImplementedError("after_battle 吸血未复刻：5552905:1165-1177")
+            # 5552905:1165-1177 敌人吸血处理
+            evamd = self.eturn_damage(q) - self.enormal_attack(q) \
+                - self.eturn_damage2(q)
+            if self._est(333):
+                evamd = 0
+            elif mofang3 >= evamd and evamd > 0:
+                mofang3 -= evamd
+                evamd = 0
+            elif evamd > 0:
+                evamd -= mofang3
+                mofang3 = 0
+            if self._est(301) is None:
+                d -= self.erecover(q, evamd * self.evampire[q])
         self.counterskill(q)
         d -= self.lsvar[q]
-        if self.have_skill(q, 37):
-            raise NotImplementedError("after_battle 盛宴未复刻：5552905:1180-1202")
-        if self.have_skill(q, 141):
+        if self.have_skill(q, 37):            # 5552905:1180-1202 盛宴
+            wx = 1.0
+            if self._var(226) != 0 and self._v226(24) >= 1:   # 万邪不侵
+                wx *= 1 - 0.05 * self._v226(24)
+            if self.mequip_has(12) and self.mlevel < 16:      # 护腕
+                wx *= 0.55
+            if self.mequip_has(163) and self.mlevel < 26:     # 知识之书
+                wx *= 0.45
+            esyd2 = self.epoison_physical(
+                q, wx * self.mmaxhp * float(self.eskill[q][37]) / 100.0
+                * self.ecombo[q])
+            if self._est(333):
+                esyd2 = 0
+            elif mofang3 >= esyd2 and esyd2 > 0:
+                mofang3 -= esyd2
+                esyd2 = 0
+            elif esyd2 > 0:
+                esyd2 -= mofang3
+                mofang3 = 0
+            if self._est(301) is None:
+                d -= self.erecover(q, esyd2)
+        if self.have_skill(q, 141):           # 吸魂巫术
             raise NotImplementedError("after_battle 吸魂未复刻：5552905:1203-1216")
-        for key in (102, 309, 256, 287, 315):
+        if self._est(102) is not None:        # 治愈图腾
+            raise NotImplementedError("after_battle 治愈图腾未复刻：5552905:1217-1219")
+        if self._est(309) is not None and self._est(309).get(q) is not None:
+            # 5552905:1220-1222 固定回血
+            if self._est(301) is None:
+                d -= self.erecover(q, self._est(309).get(q))
+        for key in (256, 287, 315):           # 再装填/生命献祭/自然之助
             if self._est(key) is not None:
-                raise NotImplementedError("after_battle 回血未复刻：5552905:1217-1235")
+                raise NotImplementedError("after_battle 回血未复刻：5552905:1223-1235")
         return d
 
     def normal_battle_eattack(self, q: int, turns: int) -> None:
-        """`5552905:1239`：对 A 阶段怪物攻击的附加法球。样本技能表没有。"""
+        """`5552905:1239`：对 A 阶段怪物攻击的附加法球。已实现 78（法力损毁）。"""
         if self.ecanattack[q] != 0:
             return
-        for sid in (78, 154, 141, 217):
+        if self.have_skill(q, 78):
+            # 5552905:1241-1257 法力损毁
+            value = str(self.eskill[q][78]).split("-")
+            fqxg = 1.0
+            if self._var(226) != 0 and self._v226(24) >= 1:   # 万邪不侵
+                fqxg *= 1 - 0.05 * self._v226(24)
+            if self.mequip_has(12) and self.mlevel < 16:      # 护腕
+                fqxg *= 0.55
+            if self.mequip_has(163) and self.mlevel < 26:     # 知识之书
+                fqxg *= 0.45
+            val2 = fqxg * float(value[0]) * self.ecombo[q] \
+                * self.player_miss(q) * turns
+            val2 = min(self.actor.sp - self.spcost, val2)
+            self.spcost += val2
+            self._add_edamage(self.epoison_physical(
+                q, fqxg * val2 * float(value[1])))
+        for sid in (154, 141, 217):
             if self.have_skill(q, sid):
                 raise NotImplementedError(
-                    "对 A 法球技能 %d 未复刻：5552905:1241-1299" % sid)
+                    "对 A 法球技能 %d 未复刻：5552905:1258-1299" % sid)
 
 
     # ---------------------------------------------------------- 循环子方法
@@ -1446,31 +1891,107 @@ class EnemyProperty:
                 self.oldeshield[self.rtarget] -= 5
                 self.oldeshieldcomp[self.rtarget] += 5
             self.eshield[self.rtarget] = self.actor.rshield(self.oldeshield[self.rtarget])
+        if self.mequip_has(170):            # 37263335:1125-1126 金箍棒
+            self.emiss[self.rtarget] = 1 - (1 - self.emiss[self.rtarget]) * 0.75
+        elif self.mequip_has(180):          # 37263335:1127-1128 黯灭
+            self.emiss[self.rtarget] = 1 - (1 - self.emiss[self.rtarget]) * 0.7
+        if self.mequip_has(152) and self.mlevel < 26:   # 37263335:1130-1137 以太之镜
+            raise NotImplementedError("以太之镜第一回合未复刻：37263335:1130-1137")
         if self.mequip_has(21):
             self.mdebuff.append([3 + 1, 1, 24, 0, True])
             self.mmiss *= 0.76
 
     def first_attack_debuff(self, i: int) -> None:
-        """`65115778_怪物技能.rb:1916`：样本技能 72/6/75 都不在里面的列表。"""
+        """`65115778_怪物技能.rb:1916`：第一次命中后开始生效的法球。
+
+        已实现：1（寒霜攻击）、31（混沌一击）、70（破甲熔炎）；其余命中即报错。
+        """
         if self.epassbreak[i] > 0:
             return
-        for sid in (1, 29, 31, 113, 193, 70, 119, 267, 268, 276, 310):
+        if self.have_skill(i, 1):                     # 1918-1923 寒霜攻击
+            if self._est(1) is None and self.ecanattack[i] == 0:
+                self._est_set(1, True)
+                self.oldmcombo -= int(self.eskill[i][1]) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        if self.have_skill(i, 29):                    # 1925-1929 淬毒攻击
+            if self._est(29) is None and self.ecanattack[i] == 0:
+                self._est_set(29, True)
+        if self.have_skill(i, 31):                    # 1930-1935 混沌一击
+            if self._est(31) is None and self.ecanattack[i] == 0:
+                self._est_set(31, True)
+                self.oldmshield -= int(str(self.eskill[i][31]).split("-")[2])
+                self.mshield = self.actor.rshield(self.oldmshield)
+        if self.have_skill(i, 70):                    # 1981-2017 破甲熔炎
+            if self.ecanattack[i] == 0:
+                a = str(self.eskill[i][70]).split("-")
+                if self._est(70) is None:
+                    self._est_set(70, {})
+                if self._est(70).get(i) is None:
+                    self._est(70)[i] = 0
+                if self._est(70)[i] < int(a[1]):
+                    k = int(a[0]) * self.ecombo[i] * self.player_miss(i)
+                    if self._var(226) != 0 and self._v226(24) >= 1:  # 万邪不侵
+                        k *= 1 - 0.05 * self._v226(24)
+                    if self.mequip_has(12) and self.mlevel < 16:    # 护腕
+                        k *= 0.55
+                    if self.mequip_has(163) and self.mlevel < 26:   # 知识之书
+                        k *= 0.45
+                    self._est(70)[i] += k
+                    if self._est(70)[i] > int(a[1]):
+                        k = int(a[1]) + k - self._est(70)[i]
+                        self._est(70)[i] = int(a[1])
+                        self.edebuff[i] = [x for x in self.edebuff[i] if x[1] != 70]
+                    self.oldmshield -= k
+                    self.mshield = self.actor.rshield(self.oldmshield)
+        for sid in (113, 193, 119, 267, 268, 276, 310):
             if self.have_skill(i, sid):
                 raise NotImplementedError(
                     "首发法球技能 %d 未复刻：65115778:1916-2074" % sid)
 
     def enemy_skill(self, q: int, first: int = 0) -> None:
-        """`65115778_怪物技能.rb:3`：只复刻了 `when 77` 与「无技能(0)」。"""
+        """`65115778_怪物技能.rb:3`：怪物主动技能。
+
+        已复刻：前置 23/63/117/298（7-43）与伤害类主动
+        7（奥术飞弹）/12（炎爆术）/16（烈焰之拳）/48（幽冥剧毒）/
+        58（烈火精灵）/61（火焰爆轰）/79（法力虚空）/80（伪无敌斩）/
+        274（醉生梦死），其余 case 命中即报错。
+        """
         if self._est_q(356, q) is not None:  # Ruby: @estatus[356]!=nil && [q]!=nil
             raise NotImplementedError("沉默（estatus356[q]）未复刻：65115778:4")
         skilldmg = 0.0
         sid = self.efight[q][self.eturn[q]]
         if sid > 0 and first == 0:
-            for passive in (23, 63, 117, 298):
-                if self.have_skill(q, passive):
-                    raise NotImplementedError(
-                        "怪物技能前置 %d 未复刻：65115778:7-43" % passive)
-        if sid == 77:
+            # ------------------------------------------ 技能前置 65115778:7-43
+            if self.have_skill(q, 23):        # 7-13 静电场
+                if not self.mequip_has(233) and self._no_summon():
+                    skilldmg += self.eholydam(
+                        (self.mhp - self.edamage) * float(self.eskill[q][23]) / 100)
+            if self.have_skill(q, 63):        # 14-24 多重施法
+                for i in range(int(self.eskill[q][63]) - 1):
+                    if self.mequip_has(153) \
+                            and attr_of(self.enemy_data(q), "dex", 0) <= 998:
+                        break
+                    if self.mequip_has(188) or self.mequip_has(194):
+                        break
+                    self.enemy_skill(q, i + 1)
+            if self.have_skill(q, 117):       # 25-34 超负荷
+                if not self.mequip_has(233):
+                    a = str(self.eskill[q][117]).split("-")
+                    if self._est(117) is None:
+                        self._est_set(117, {})
+                    if self._est(117).get(q) is None:
+                        self._est(117)[q] = float(a[0])
+                    skilldmg += self.magicdam(q, self._est(117)[q])
+                    self._est(117)[q] *= 1 + float(a[1]) / 100
+            if self.have_skill(q, 298):       # 35-43 无限精力
+                a = str(self.eskill[q][298]).split("-")
+                for i in range(len(self.elist)):
+                    self.ehp[i] += self.erecover(
+                        i, self.emaxhp[i] * float(a[0]) / 100)
+                    if self.check_player_nec():
+                        raise NotImplementedError(
+                            "无限精力鬼魅形态未复刻：65115778:39-41")
+        if sid == 77:                         # 恶念瞥视（原实现保留）
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             if self._est(233) is not None:
                 self._est_set(233, None)
@@ -1481,6 +2002,275 @@ class EnemyProperty:
                 self.afterevent.append([3, tail])
         elif sid == 0:
             pass
+        elif sid == 7:                        # 47-68 奥术飞弹
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1        # 自我缴械
+            if self._est(233) is not None:    # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(self.efightvalue[q][self.eturn[q]])
+                if self.ebkb[q] == 0:
+                    if first == 0:
+                        self.ehp[q] -= self.backlashdam(
+                            q, 0.15 * float(self.efightvalue[q][self.eturn[q]]))
+                    else:
+                        self.ehp[q] -= 0.15 * float(self.efightvalue[q][self.eturn[q]]) \
+                            * self.enopuredam[q]
+                        if first == 1:
+                            self.ehp[q] -= 0.15 * float(self.efightvalue[q][self.eturn[q]]) \
+                                * self.enopuredam[q] - self.backlashdam(
+                                    q, 0.15 * float(self.efightvalue[q][self.eturn[q]]))
+            else:
+                if first == 0:
+                    skilldmg += self.magicdam(
+                        q, float(self.efightvalue[q][self.eturn[q]]))
+                else:
+                    skilldmg += self.eholydam(
+                        float(self.efightvalue[q][self.eturn[q]]))
+                    if first == 1:
+                        skilldmg += self.eholydam(
+                            float(self.efightvalue[q][self.eturn[q]])) \
+                            - self.magicdam(
+                                q, float(self.efightvalue[q][self.eturn[q]]))
+        elif sid == 12:                       # 83-107 炎爆术
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(self.efightvalue[q][self.eturn[q]])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(
+                        q, 0.15 * float(self.efightvalue[q][self.eturn[q]]))
+            else:
+                skilldmg += self.magicdam(
+                    q, float(self.efightvalue[q][self.eturn[q]]))
+            es12 = self.eskill[q].get(12)
+            if es12 is not None:
+                if es12 <= 0:
+                    self.eskill[q][12] = 5
+                    self.mxuanyun(1)
+                self.eskill[q][12] -= 1
+            if first > 0 and self.eskill[q].get(12) is None:
+                self.eskill[q][12] = 5
+                self.eskill[q][12] -= 1
+        elif sid == 16:                       # 128-152 烈焰之拳
+            lyzq = 1.0
+            if self._var(226) != 0 and self._v226(24) >= 1:   # 万邪不侵
+                lyzq *= 1 - 0.05 * self._v226(24)
+            if self.mequip_has(12) and self.mlevel < 16:      # 护腕
+                lyzq *= 0.55
+            if self.mequip_has(163) and self.mlevel < 26:     # 知识之书
+                lyzq *= 0.45
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * int(
+                        str(self.efightvalue[q][self.eturn[q]]).split("-")[1]) \
+                        * self.enemy_miss(q) * self.ecombo[q]
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(
+                        q, 0.15 * int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        * self.enemy_miss(q)) * self.ecombo[q]
+            else:
+                if self._no_summon():
+                    skilldmg += self.magicdam(
+                        q, int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        * self.player_miss(q) * lyzq) * self.ecombo[q]
+                else:
+                    skilldmg += self.magicdam(
+                        q, int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        * (1 - self.actor.miss)) * self.ecombo[q]
+        elif sid == 48:                       # 308-351 幽冥剧毒
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * int(a[0])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backphydam(q, 0.15 * int(a[0]))
+                    if self._est(48) is None:
+                        self._est_set(48, {})
+                    if self._est(48).get(q) is None:
+                        self._est(48)[q] = int(a[1])
+            else:
+                skilldmg += self.poison_damage(q, int(a[0]))
+            d = int(a[1])
+            if self._var(226) != 0 and self._v226(4) > 3:
+                d *= 1 - (self._v226(4) - 3) * 0.25
+            if self._switch(244):
+                d *= 0.5
+            self.poison += int(d)
+            if self.have_skill(q, 142):       # 毒素烙印（样本无 142）
+                raise NotImplementedError("毒素烙印（142）未复刻：65115778:331-348")
+            if d > 0:
+                self.afterevent.append([0, d])  # 战后处理
+        elif sid == 47:                       # 298-307 巫蛊咒术
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    self.edebuff[q].append(
+                        [int(str(self.efightvalue[q][self.eturn[q]]).split("-")[0]),
+                         self.efight[q][self.eturn[q]],
+                         self.efightvalue[q][self.eturn[q]], self.ehp[q], False])
+            else:
+                self.zuzhou = self.edamage         # 65115778:305 @zuzhou
+                self.mdebuff.append(
+                    [int(str(self.efightvalue[q][self.eturn[q]]).split("-")[0]),
+                     self.efight[q][self.eturn[q]],
+                     self.efightvalue[q][self.eturn[q]], q])
+        elif sid == 58:                       # 352-372 烈火精灵
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * int(a[1])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * int(a[1]))
+                    if self._est(345) != 1 and self._est(362) != 1:
+                        self.oldecombo[q] -= float(a[2])
+                        self.espcomp[q] += float(a[2])
+                        self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+                        self.edebuff[q].append(
+                            [4, self.efight[q][self.eturn[q]],
+                             self.efightvalue[q][self.eturn[q]], q, False])
+            else:
+                self.mdebuff.append([4, self.efight[q][self.eturn[q]],
+                                     self.efightvalue[q][self.eturn[q]], q])
+                skilldmg += self.magicdam(q, int(a[1]))
+                self.oldmcombo -= float(a[2]) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        elif sid == 61:                       # 392-406 火焰爆轰
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * int(a[0]) * (1.2 ** first)
+                if self.ebkb[q] == 0:
+                    self.exuanyun(q, int(a[1]))
+                    self.ehp[q] -= self.backlashdam(
+                        q, 0.15 * int(a[0]) * (1.2 ** first))
+            else:
+                self.mxuanyun(int(a[1]))
+                skilldmg += self.magicdam(q, int(a[0]) * (1.2 ** first))
+        elif sid == 79:                       # 477-487 法力虚空
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self.ebkb[q] == 0:
+                    self.exuanyun(q, int(a[0]))
+            else:
+                self.mxuanyun(int(a[0]))
+                if self._no_summon():
+                    skilldmg += self.eholydam(
+                        max((self.actor.maxsp - (self.actor.sp - self.spcost))
+                            * float(a[1]), 0))
+        elif sid == 80:                       # 499-504 伪无敌斩（蓄力）
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            self.edebuff[q].append([int(a[0]) + 1, self.efight[q][self.eturn[q]],
+                                    q, int(a[1])])
+            self.ecanspell[q] = -1
+            if self.ecanattack[q] < int(a[0]) + 1:
+                self.ecanattack[q] = int(a[0]) + 1
+            self.edizzy[q] = -1
+        elif sid == 33:                       # 193-209 洗礼（治疗+神圣伤害）
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            value = float(str(self.efightvalue[q][self.eturn[q]]).split("-")[0])
+            self.ehp[q] += self.erecover(q, value)
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(
+                        str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= 0.15 * float(
+                        str(self.efightvalue[q][self.eturn[q]]).split("-")[1]) \
+                        * self.enopuredam[q]
+            else:
+                if self.check_player_nec():
+                    raise NotImplementedError("洗礼鬼魅形态未复刻：65115778:204-206")
+                skilldmg += self.eholydam(float(
+                    str(self.efightvalue[q][self.eturn[q]]).split("-")[1]))
+        elif sid == 40:                       # 214-233 回音击（需要地图事件运行时状态）
+            raise NotImplementedError("回音击（40）需要地图事件计数：65115778:214-233")
+        elif sid == 43:                       # 260-272 轰雷
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * int(a[0])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * int(a[0]))
+                    self.ejiaoxie(q, int(a[1]))
+            else:
+                skilldmg += self.magicdam(q, int(a[0]))
+                self.mjiaoxie(int(a[1]))
+        elif sid == 69:                       # 422-442 伤残恐惧
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    if self._est(169) is None:
+                        self._est_set(169, {})
+                    self.echenmo(q, int(a[1]))
+                    self._est(169)[q] = float(a[0]) / 100
+                    self.edebuff[q].append([int(a[1]), self.efight[q][self.eturn[q]],
+                                            self.efightvalue[q][self.eturn[q]], q, False])
+            else:
+                if self._est(69) is None:
+                    self._est_set(69, True)
+                    self.mdebuff.append([int(a[1]), self.efight[q][self.eturn[q]],
+                                         self.efightvalue[q][self.eturn[q]], q])
+                    self.mhitrate -= float(a[0]) / 100
+                    self.mchenmo(int(a[1]))
+                    if self._est(86) is not None:
+                        self.mphysicaldef *= 1 + self._est(86) / 100.0
+        elif sid == 76:                       # 443-468 守护天使（全体物免）
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            for i in range(len(self.elist)):
+                if self.ehp[i] > 0:
+                    self.edecdamage[i] += self.actor.str * 100
+                    self.edecdamagecomp[i] -= self.actor.str * 100
+                    self._est_set(76, True)
+                    self.edebuff[i].append([int(a[0]), self.efight[q][self.eturn[q]],
+                                            q, float(a[1]) / 100, True])
+            for i in range(self.eturn[q] + 1, len(self.efight[q])):
+                if self.efight[q][i] == 33:
+                    a = str(self.efightvalue[q][i]).split("-")
+                    for j in range(len(self.elist)):
+                        if self.ehp[j] > 0:
+                            self.ehp[j] += float(a[0])
+                            skilldmg += self.eholydam(float(a[1]))
+                    self.efight[q].pop(i)
+                    self.efightvalue[q].pop(i)
+                    break
+        elif sid == 274:                      # 1539-1575 醉生梦死
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            skilldmg += self.poison_damage(q, int(a[0]))
+            val = int(a[1])
+            if not self.have_skill(q, 223) and self._var(226) != 0 \
+                    and self._v226(21) == 5:
+                val = val - 1
+            check = False
+            for i in self.afterevent:
+                if i[0] == 19:
+                    i[1] += val
+                    check = True
+                    break
+            if not check and val > 0:
+                if not self._switch(212):
+                    self.afterevent.append([19, val])
+                else:
+                    self.afterevent.append([19, 2 * val])
+            if self.have_skill(q, 142):       # 毒素烙印（样本无 142）
+                raise NotImplementedError("毒素烙印（142）未复刻：65115778:1558-1575")
         else:
             raise NotImplementedError(
                 "怪物主动技能 %d 未复刻：65115778:46-1734" % sid)
@@ -1502,32 +2292,223 @@ class EnemyProperty:
         self._add_edamage(float(skilldmg))
 
     def enemy_selfdamage(self, i: int) -> float:
-        """`65115778_怪物技能.rb:3583`。"""
-        if self.have_skill(i, 21):
-            raise NotImplementedError("过载未复刻：65115778:3585-3587")
-        for eid in (120, 31):
+        """`65115778_怪物技能.rb:3583`：敌人自我伤害。已实现 21（过载）。"""
+        d = 0.0
+        if self.have_skill(i, 21):            # 3585-3587 过载
+            d += float(str(self.eskill[i][21]).split("-")[0])
+        for eid in (120, 31):                 # 3588-3606 散魂剑/暗影邪典自损
             if self.mequip_has(eid):
-                raise NotImplementedError("装备 %d 的自损未复刻：65115778:3588-3606" % eid)
+                raise NotImplementedError(
+                    "装备 %d 的自损未复刻：65115778:3588-3606" % eid)
         if self.mequip_has(self._var(231)) and self._var(231) > 0:
             raise NotImplementedError("夜魔祭品自损未复刻：65115778:3607-3630")
-        return 0
+        return d
 
     def enemy_dead(self, q: int) -> None:
-        """`65115778_怪物技能.rb:3633`。"""
+        """`65115778_怪物技能.rb:3633`：敌人死亡处理。已实现 65（超新星）。"""
         if self._est(312) is True:
             self.ehp[q] = 1
             return
         self.edead[q] = True
-        if self.have_skill(q, 65):
-            raise NotImplementedError("超新星未复刻：65115778:3639-3716")
+        if self.have_skill(q, 65) and (q >= len(self.emirror)
+                                       or self.emirror[q] is None):
+            # 超新星 65115778:3639-3716（幻象不触发）
+            i = len(self.elist)
+            self.rtarget = len(self.elist)
+            self.target = None              # Ruby：push 前 @elist[@rtarget] 为 nil
+            a = str(self.eskill[q][65]).split("-")
+            self.elist.append(185)
+            self.eskill.append({17: int(float(a[0])), 66: 1})
+            self.elevel.append(1)
+            self.ea.append(0)
+            self.eacomp.append(1)
+            self.ed.append(0)
+            self.ehp.append(int(float(a[1])))
+            self.emaxhp.append(self.ehp[i])
+            self.ecombo.append(0)
+            self.enomagiccomp.append(1)
+            self.oldeshieldcomp.append(0)
+            self.oldeshield.append(0)
+            self.enomagic.append(1)
+            self.eshield.append(1)
+            self.eshieldcomp.append(0)
+            self.emakedamage.append(1)
+            self.eskilldamage.append(1)
+            self.enopuredam.append(1)
+            self.enodamage.append(1)
+            self.enodamagecomp.append(1)
+            self.edecdamage.append(0)
+            self.edecdamagecomp.append(0)
+            self.edecmagic.append(0)
+            self.edecmagiccomp.append(0)
+            self.evampire.append(0)
+            self.ecrit.append(1)
+            self.ecritvalue.append(1)
+            self.ejianwu.append(None)       # Ruby 未赋值，保持 nil
+            self.emiss.append(1)
+            self.emisszero.append(0)
+            self.ebkb.append(1)
+            self.emohu.append(None)         # Ruby 未赋值，保持 nil
+            self.kind.append(None)
+            self.firstmiss.append(0)
+            self.edead.append(False)
+            self.ehudun.append(0)
+            self.edebuff.append([])
+            self.eturn.append(0)
+            self.eturnr.append(0)
+            self.efight.append([])
+            self.efightvalue.append([])
+            self.ecanattack.append(0)
+            self.ecanspell.append(0)
+            self.edizzy.append(0)
+            self.epassbreak.append(0)
+            self.epassskill.append([])
+            if getattr(self, "eatimes", None) is not None:
+                # 3690-3707：对 A 阶段（_post_loop）需要补齐派生数组。
+                # 注意 mtd 的加法顺序与 _post_loop 常规路径不同（getd 在 pcs 前）
+                self.etd.append(self.eturn_damage(i))
+                self.etdc.append(self.counterskill(i))
+                self.esd.append(self.enemy_selfdamage(i))
+                self.pcs.append(self.player_counter_skill(i))
+                self.getd.append(self.after_battle(i))
+                self.mtd.append(self.mturn_damage(i) + self.esd[i]
+                                + self.getd[i] + self.pcs[i])
+                eatimes = int(self.ehp[i] / self.mtd[i]) if self.mtd[i] != 0 else 0
+                if self.mtd[i] != 0 and eatimes * self.mtd[i] >= self.ehp[i]:
+                    eatimes -= 1
+                if eatimes < 0:
+                    eatimes = 0
+                self.eatimes.append(eatimes)
+                if self.pcs[i] + self.esd[i] > 0:
+                    eatimes2 = self.ehp[i] // (self.pcs[i] + self.esd[i])
+                    if eatimes2 * (self.pcs[i] + self.esd[i]) >= self.ehp[i]:
+                        eatimes2 -= 1
+                    if eatimes2 < 0:
+                        eatimes2 = 0
+                else:
+                    eatimes2 = -1
+                self.eatimes2.append(eatimes2)
+            # 3708-3715：打不出足够伤害时预定重生
+            if self.mturn_combo_ok(i) * min(self.mhitrate, 1) \
+                    * self.enemy_miss(i) * int(float(a[2])) < self.ehp[i]:
+                while len(self.emirror) <= q:
+                    self.emirror.append(None)
+                self.emirror[q] = "000"
+                if self.edamage < 0:
+                    self._set_edamage(0)      # 65115778:3711 setter
+                    self.mhpre = 0
+                if self.enemyid == self.elist[q]:
+                    self.afterevent.append([1])   # 重生预定
+            return
         if self._est(210) is not None:
             raise NotImplementedError("回溯共鸣未复刻：65115778:3718-3745")
         if self.got_p(294):
             raise NotImplementedError("余烬（294）未复刻：65115778:3746-3748")
 
+    def eskill_break(self, q: int) -> None:
+        """`65115778:3750`：敌人技能被打断。"""
+        if self.ecanspell[q] == -1:
+            self.ecanspell[q] = 0
+        if self.ecanattack[q] == -1:
+            self.ecanattack[q] = 0
+        if self.edizzy[q] == -1:
+            self.edizzy[q] = 0
+
+    def enemy_end_debuff(self, q: int, i: list) -> None:
+        """`65115778_怪物技能.rb:3336`：敌人 buff/debuff 结束效果。
+
+        已实现：1（跳刀突袭还原）、69（伤残恐惧还原）、76（守护天使还原）；
+        70/80 不在 Ruby 的 case 里（到期无效果）。其余 when 分支命中即报错，
+        不在 case 里的 id 按原文无操作。
+        """
+        sid = i[1]
+        if sid == 1:                    # 3338-3342 跳刀突袭
+            self.enodamage[q] /= 1.9
+            self.enodamagecomp[q] /= 1.9
+            self.enomagic[q] /= 1.15
+            self.enomagiccomp[q] /= 1.15
+        elif sid == 69:                 # 3395-3396 伤残恐惧
+            if self._est(169) is not None and self._est_q(169, q) is not None:
+                self._est(169)[q] = None
+        elif sid == 76:                 # 3397-3400 守护天使
+            self.edecdamage[q] -= self.actor.str * 100
+            self.edecdamagecomp[q] += self.actor.str * 100
+            self._est_set(76, None)
+        elif sid in (70, 80):
+            pass                        # Ruby case 无此分支 → 无操作
+        elif sid in (2, 3, 4, 5, 6, 195, 7, 8, 9, 10, 62, 15, 58, 25, 34,
+                     88, 89, 106, 134, 140, 146, 148, 164, 166, 206, 231,
+                     362, 285, 345, 180, 218, 225, 337, 357, 373, 242, 273,
+                     537, 293, 299, 302, 323, 365, 392, 393):
+            raise NotImplementedError(
+                "enemy_end_debuff %d 未复刻：65115778:3336-3569" % sid)
+        # 其余 id：Ruby case 落空 → 无操作
+
     def ecleardebuff(self, q: int) -> None:
-        if self.edebuff[q]:
-            raise NotImplementedError("怪物 debuff 结算未复刻：65115778:2618")
+        """`65115778_怪物技能.rb:2618`：敌人每回合 debuff 结算。
+
+        已实现：1/70（case 落空，只递减）、76（守护天使回血）、
+        80（伪无敌斩蓄力释放，2712-2749）。其它 id 命中即报错。
+        """
+        skilldmg = 0.0
+        for i in self.edebuff[q]:
+            i[0] -= 1
+            if i[1] in (1, 70):
+                pass
+            elif i[1] == 76:                  # 2686-2692 守护天使
+                if self.ehp[q] > 0:
+                    self.ehp[q] += self.erecover(
+                        q, self.ehp[i[2]] * i[3])
+                    if self.check_player_nec():
+                        raise NotImplementedError(
+                            "守护天使鬼魅形态未复刻：65115778:2689-2691")
+            elif i[1] == 80:                  # 2712-2749 伪无敌斩
+                if self.ecanattack[q] == 0:
+                    self.ecanattack[q] = -1
+                if self.ecanspell[q] >= 0:
+                    i[0] = 0                  # 蓄力中断
+                    self.eskill_break(q)
+                else:
+                    if i[0] == 0:
+                        # 2718-2748 蓄力释放（剑舞/恩赐解脱感知；e=0 时恒为 0）
+                        if self.have_skill(q, 72):
+                            b = float(str(self.eskill[q][72]).split("-")[1])
+                            bb = float(str(self.eskill[q][72]).split("-")[0]) / 100
+                        else:
+                            b = 1.0
+                            bb = 1.0
+                        c = self.ecritvalue[q]
+                        d = self.mdecdamage
+                        e = self.mshield              # 2728 行：e=@mshield
+                        if self.eskill[q].get(206) is not None:   # 恩赐解脱
+                            raise NotImplementedError(
+                                "恩赐解脱未复刻：65115778:2729-2737")
+                        val = max(c * max(self.ea[q] * b / (1 + bb * (b - 1)) - self.md, 0)
+                                  * e * self.mphysicaldef * self.emakedamage[q] - d, 0)
+                        if self._est(374) is not None and self._est_q(374, q) != 0:
+                            skilldmg -= val * i[3]
+                        else:
+                            skilldmg += self.eholydam0(val) * i[3]
+                        self.ecanspell[q] = 0
+                        if self.ecanattack[q] == -1:
+                            self.ecanattack[q] = 0
+                        self.edizzy[q] = 0
+            else:
+                raise NotImplementedError(
+                    "edebuff %r 的逐回合效果未复刻：65115778:2618-3327" % (i[1],))
+        # 65115778:3296-3319 尾部：buff34/腾焰斗篷（样本恒无效果）；
+        # mofang 抵消由 _add_edamage 的 setter 语义完成；知识之书未装备
+        if self.actor.get_buff_time(34) > 0:
+            skilldmg *= 1 + 0.5 * self.actor.get_buff_time(34)
+        if self._v226(30) is not None and self._v226(21) > 0:
+            skilldmg *= 1 - self._v226(30) * 0.05
+        if skilldmg:
+            self._add_edamage(skilldmg)
+        # 65115778:3292-3294：到期的 debuff 触发结束效果后移除
+        for i in self.edebuff[q]:
+            if i[0] == 0:
+                self.enemy_end_debuff(q, i)
+        self.edebuff[q] = [x for x in self.edebuff[q] if x[0] != 0]
 
     def enemy_new_pass(self, q: int, sid: int) -> None:
         """`79368735_怪物非永久被动.rb:2`：登记 + 立刻生效。"""
@@ -1535,21 +2516,159 @@ class EnemyProperty:
         self.enemy_gain_pass(q, sid)
 
     def enemy_gain_pass(self, q: int, sid: int) -> None:
-        """`79368735_怪物非永久被动.rb:6`：只实现了样本用到的 6 / 72。"""
-        if sid == 6:  # 闪避
-            value = float(self.eskill[q][6])
-            self.emiss[q] *= 1 - value / 100
+        """`79368735_怪物非永久被动.rb:6`。
+
+        逐分支对齐 `case id`；`a` 在入口统一取 `@eskill[q][id].to_s.split("-")`
+        （79368735:7），个别分支（6/55/68/280）直接用原始值。
+        """
+        a = str(self.eskill[q][sid]).split("-")
+        if sid == 4:  # 79368735:9-17 嗜血本能
+            if isinstance(self.eskill[q][sid], int):
+                self.oldecombo[q] += self.eskill[q][sid]
+            else:
+                # @actor.hprate 是存档里 Game_Actor 的属性（★主角面板属性:2210
+                # 在战斗前把它设成 hp/maxhp），直接从 State 的原始角色取
+                hprate = attr_of(self.state.actor(), "hprate")
+                if hprate is None:
+                    hprate = 1
+                val = int((1 - hprate) * 100 * float(self.eskill[q][sid]))
+                self.oldecombo[q] += val
+                self.eskill[q][sid] = val
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
             return
-        if sid == 31:  # 混沌一击
-            a = str(self.eskill[q][31]).split("-")
+        if sid == 5:  # 79368735:18-20 上位威压
+            rate = (1 - float(self.eskill[q][sid]) / 100.0) ** max(self.elevel[q] - self.mlevel, 0)
+            self.ma *= rate
+            self.md *= rate
+            return
+        if sid == 6:  # 79368735:21-22 闪避
+            self.emiss[q] *= 1 - float(self.eskill[q][sid]) / 100
+            return
+        if sid == 9:  # 79368735:23-37 领主光环
+            b = 1 - float(a[0]) / 100.0
+            self.ma *= b
+            self.md *= b
+            self.oldmcombo -= float(a[1]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            if self._v226(39) > 0:                            # 抗性穿透
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[2]) / 100.0
+                if self._est(9) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[2]) / 100.0
+            else:
+                self.enodamage[q] *= 1 - float(a[2]) / 100.0
+                if self._est(9) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - float(a[2]) / 100.0
+            self.enomagic[q] *= 1 - float(a[2]) / 100.0
+            if self._est(9) is True or self._est_q(303, q) is not None:
+                self.enomagiccomp[q] *= 1 - float(a[2]) / 100.0
+            return
+        if sid == 13:  # 79368735:38-43 致命一击（与 31 混沌一击同构）
             b = float(a[0]) / 100
             ratio = float(a[1])
             if self.mcthi == 0:
                 self.ecrit[q] *= 1 + b * (ratio - 1)
                 self.ecritvalue[q] *= ratio
             return
-        if sid == 72:  # 剑舞
-            a = str(self.eskill[q][72]).split("-")
+        if sid == 14:  # 79368735:44-60 皮肤硬化
+            if self._v226(39) > 0:
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                if self._est(14) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                coe = 1 - 0.2 * self._v226(39)
+            else:
+                self.enodamage[q] *= 1 - float(a[0]) / 100.0
+                if self._est(14) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - float(a[0]) / 100.0
+                coe = 1
+            if self.mequip_has(216) and self.actor.name == "岚德启":  # 代达罗斯
+                coe *= 0.3
+            self.edecdamage[q] += coe * float(a[1])
+            if self._est(14) is True or self._est_q(303, q) is not None:
+                self.edecdamagecomp[q] -= coe * float(a[1])
+            return
+        if sid == 18:  # 79368735:61-62 魔法免疫
+            self.ebkb[q] = 1
+            return
+        if sid == 21:  # 79368735:63-73 过载
+            self.oldecombo[q] += float(a[1])
+            if self._v226(39) > 0:
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[2]) / 100.0
+                if self._est(21) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[2]) / 100.0
+            else:
+                self.enodamage[q] *= 1 - float(a[2]) / 100.0
+                if self._est(21) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - float(a[2]) / 100.0
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+            return
+        if sid == 31:  # 79368735:74-79 混沌一击
+            b = float(a[0]) / 100
+            ratio = float(a[1])
+            if self.mcthi == 0:
+                self.ecrit[q] *= 1 + b * (ratio - 1)
+                self.ecritvalue[q] *= ratio
+            return
+        if sid == 32:  # 79368735:80-84 魔法抗性
+            self.enomagic[q] *= 1 - float(a[0]) / 100.0
+            if self._est(32) is True or self._est_q(303, q) is not None:
+                self.enomagiccomp[q] *= 1 - float(a[0]) / 100.0
+            self.edecmagic[q] += float(a[1])
+            if self._est(32) is True or self._est_q(303, q) is not None:
+                self.edecmagiccomp[q] -= float(a[1])
+            return
+        if sid == 45:  # 79368735:85-99 腐蚀皮肤
+            if self._v226(39) > 0:
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                if self._est(45) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+            else:
+                self.enodamage[q] *= 1 - float(a[0]) / 100.0
+                if self._est(45) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - float(a[0]) / 100.0
+            self.enomagic[q] *= 1 - float(a[0]) / 100.0
+            if self._est(45) is True or self._est_q(303, q) is not None:
+                self.enomagiccomp[q] *= 1 - float(a[0]) / 100.0
+            self.oldmcombo -= float(a[1]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            self.oldmshield -= float(a[2])
+            self.mshield = self.actor.rshield(self.oldmshield)
+            return
+        if sid == 46:  # 79368735:100-115 龙裔血脉
+            if self._est(309) is None:
+                self._est_set(309, {})
+            if self._est(309).get(q) is None:
+                self._est(309)[q] = self.emaxhp[q] * float(a[1]) / 100
+            else:
+                self._est(309)[q] += self.emaxhp[q] * float(a[1]) / 100
+            if self._v226(39) > 0:
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                if self._est(46) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+            else:
+                self.enodamage[q] *= 1 - float(a[0]) / 100.0
+                if self._est(46) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - float(a[0]) / 100.0
+            self.enomagic[q] *= 1 - float(a[0]) / 100.0
+            if self._est(46) is True or self._est_q(303, q) is not None:
+                self.enomagiccomp[q] *= 1 - float(a[0]) / 100.0
+            return
+        if sid == 54:  # 79368735:128-131 模糊
+            self.emohu[q] = 1
+            self.emiss[q] *= 1 - float(self.eskill[q][sid]) / 100
+            if self.firstmiss[q] != 2:
+                self.firstmiss[q] = 1
+            return
+        if sid == 55:  # 79368735:132-136 幽魂形态
+            self.eskill[q][sid] = self.enodamage[q]
+            self.enodamage[q] *= 0
+            self.enomagic[q] *= 2
+            if self._est(55) is True or self._est_q(303, q) is not None:
+                self.enomagiccomp[q] *= 2.0
+            return
+        if sid == 68:  # 79368735:137-139 生命吸取
+            self.evampire[q] += float(self.eskill[q][68]) / 100.0
+            return
+        if sid == 72:  # 79368735:140-150 剑舞
             b = float(a[0]) / 100
             ratio = float(a[1])
             if ratio * self.ea[q] > self.md:
@@ -1569,6 +2688,54 @@ class EnemyProperty:
                 )
                 self.ejianwu[q] *= (save * ratio - self.md) / (self.ea[q] - self.md)
             return
+        if sid == 153:  # 79368735:162-180 不朽之力
+            if self._est(309) is None:
+                self._est_set(309, {})
+            if self._est(309).get(q) is None:
+                self._est(309)[q] = int(a[1])
+            else:
+                self._est(309)[q] += int(a[1])
+            if self._v226(39) > 0:
+                self.enodamage[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                if self._est(153) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
+                self.enomagic[q] *= 1 - float(a[0]) / 100.0
+                if self._est(153) is True or self._est_q(303, q) is not None:
+                    self.enomagiccomp[q] *= 1 - float(a[0]) / 100.0
+            else:
+                val = 1 - float(a[0]) / 100.0
+                self.enodamage[q] *= val
+                if self._est(153) is True or self._est_q(303, q) is not None:
+                    self.enodamagecomp[q] *= val
+                self.enomagic[q] *= val
+                if self._est(153) is True or self._est_q(303, q) is not None:
+                    self.enomagiccomp[q] *= val
+            return
+        if sid == 223:  # 79368735:213-215 抗性穿透
+            if self.mshield <= 1:
+                self.emakedamage[q] /= self.mshield
+            if self.mmagicdef[1] <= 1:
+                self.eskilldamage[q] /= self.mmagicdef[1]
+            return
+        if sid == 280:  # 79368735:231-233 磐石皮肤
+            if self._est(280) is None:
+                self._est_set(280, {})
+            if self._est(280).get(q) is None:
+                self._est(280)[q] = int(float(self.eskill[q][280]))
+            return
+        if sid == 203:  # 79368735:199-212 海妖外壳
+            coe = 1 - 0.2 * self._v226(39) if self._v226(39) > 0 else 1
+            if self.mequip_has(216) and self.actor.name == "岚德启":
+                coe *= 0.3
+            self.edecdamage[q] += coe * float(a[0])
+            if self._est(203) is None:
+                self._est_set(203, {})
+            if self._est(203).get(q) is None:
+                self._est(203)[q] = 1
+            return
+        if sid == 295:  # 星蚀之力（79368735 后段，样本未命中细节）
+            raise NotImplementedError(
+                "恢复怪物被动 %d 未复刻：79368735:6-522" % sid)
         raise NotImplementedError(
             "恢复怪物被动 %d 未复刻：79368735:6-522" % sid)
 
@@ -1582,18 +2749,58 @@ class EnemyProperty:
         return dam
 
     def counterskill(self, i: int) -> float:
-        """`65115778_怪物技能.rb:1769`。样本 227 命中「反击」（75）。"""
+        """`65115778_怪物技能.rb:1769`。已实现 75（反击）/82（攻击反噬）。"""
         mofang4 = self.mofang
         while len(self.lsvar) <= i:
             self.lsvar.append(0)
         self.lsvar[i] = 0
         d = 0
+        skip = False
         self._est_set(230, 2)
-        for sid in (11, 139, 82, 83, 221, 290):
-            if self.have_skill(i, sid):
-                raise NotImplementedError(
-                    "反击技能 %d 未复刻：65115778:1781-1846" % sid)
-        if self.have_skill(i, 75):  # 反击
+        # 狂战士之血（1775-1780）在样本里不成立（estatus104 为 nil）
+        if self.have_skill(i, 11):                    # 1781-1803 野兽直觉
+            if self.ecanattack[i] == 0:
+                a = self.ephysicaldam0(
+                    i, max(self.ea[i] - self.md, 0) * self.ecrit[i])
+                vama = a
+                if self._est(333):
+                    vama = 0
+                elif mofang4 >= vama and vama > 0:
+                    mofang4 -= vama
+                    vama = 0
+                elif vama > 0:
+                    vama -= mofang4
+                    mofang4 = 0
+                self.lsvar[i] += vama * self.evampire[i]
+                d += a
+                d += self.enormal_attack(i, 1)
+                self.first_attack_debuff(i)
+        if self.have_skill(i, 139):                   # 反击螺旋
+            raise NotImplementedError("反击技能 139 未复刻：65115778:1827-1830")
+        if self.have_skill(i, 82):                    # 1831-1835 攻击反噬
+            a = float(self.eskill[i][82]) / 100
+            b = self.mturn_damage(i) - self.mtd_extra(i)
+            d += self.magicdam0(i, min(b, self.ehp[i]) * a)
+        if self.have_skill(i, 83):                    # 1836-1859 勇气之霎
+            if self.ecanattack[i] == 0:
+                b = str(self.eskill[i][83]).split("-")
+                a = self.ephysicaldam0(
+                    i, (float(b[0]) / 100) * max(self.ea[i] - self.md, 0)
+                    * self.ecrit[i])
+                vama = a
+                if self._est(333):
+                    vama = 0
+                elif mofang4 >= vama and vama > 0:
+                    mofang4 -= vama
+                    vama = 0
+                elif vama > 0:
+                    vama -= mofang4
+                    mofang4 = 0
+                self.lsvar[i] += vama * (float(b[1]) / 100 + self.evampire[i])
+                d += a
+                d += self.enormal_attack(i, 1)
+                self.first_attack_debuff(i)
+        if self.have_skill(i, 75):  # 反击 1804-1826
             if self.ecanattack[i] == 0:
                 a = self.ephysicaldam0(
                     i, max(self.ea[i] - self.md, 0) * self.ecrit[i]
@@ -1611,23 +2818,52 @@ class EnemyProperty:
                 d += a
                 d += self.enormal_attack(i, self.mturn_combo_ok(i))
                 self.first_attack_debuff(i)
-        if self.got_p_val(self.elist[i], 312):
+        if self.have_skill(i, 221):                   # 抗性皮肤 1865-1869
+            raise NotImplementedError("反击技能 221 未复刻：65115778:1865-1869")
+        if self.have_skill(i, 290):                   # 寒冰尖刺
+            raise NotImplementedError("反击技能 290 未复刻：65115778:1870-1873")
+        self._est_set(230, None)                      # 1874
+        if self.got_p_val(self.elist[i], 312):        # Untouchable 5552905:205
             raise NotImplementedError("不可侵犯 Untouchable 未复刻：5552905:205-214")
+        if self._est(301) is None:                    # 1876-1880 lsvar 回复量
+            self.lsvar[i] = self.erecover(i, self.lsvar[i])
+        else:
+            self.lsvar[i] = 0
         return d
 
     def player_counter_skill(self, q: int) -> float:
-        """`75381327_主角技能.rb:1851`：样本没有 27/85/182 等。"""
+        """`75381327_主角技能.rb:1851`：玩家反击。
+
+        已实现：85/182 的普攻追加闪电（1876-1893，仅对 A 阶段 @etd 非空时）。
+        """
         if self.have_skill(q, 66):
             return 0
+        d = 0.0
         for sid in (27,):
             if sid in self.actor.skills:
                 raise NotImplementedError("奋勇反击未复刻：75381327:1858-1868")
         if self._v226(45) >= 1:
             raise NotImplementedError("荆棘迷宫反击未复刻：75381327:1870-1875")
-        for eid in (85, 182):
-            if self.mequip_has(eid):
-                raise NotImplementedError("闪电链/缚灵锁反击未复刻：75381327:1876-1893")
-        return 0
+        if getattr(self, "etd", None) is not None:
+            # 75381327:1876-1893 漩涡/超凡缚灵锁的反击闪电
+            # （lighthammer 由 speical_init 归零，5552905:2157）
+            if self.mequip_has(85) and self.lighthammer < 5:
+                if self.ehp[q] > 0 and self.ebkb[q] == 0 \
+                        and not self.have_skill(q, 81):
+                    if self.lighthammer > 0:
+                        d += 800 * (0.8 ** self.lighthammer) * self.mhitrate \
+                            * self.enemy_miss(q) * self.mturn_combo_ok(q) \
+                            * self.enopuredam[q]
+                    self.lighthammer += 1
+            if self.mequip_has(182) and self.lighthammer < 9:
+                if self.ehp[q] > 0 and not self.have_skill(q, 66) \
+                        and not self.have_skill(q, 81):
+                    if self.lighthammer > 0:
+                        d += 0.01 * self.ma * (0.9 ** self.lighthammer) \
+                            * self.mhitrate * self.enemy_miss(q) \
+                            * self.mturn_combo_ok(q) * self.enopuredam[q]
+                    self.lighthammer += 1
+        return d
 
     def summon_injured(self, dam: float) -> float:
         return dam
@@ -1697,7 +2933,11 @@ class EnemyProperty:
         if value > 0 and self._est(322) is not None:
             value = 0
         if value > 0 and self._est(29):
-            raise NotImplementedError("淬毒攻击未复刻：5552905:1772-1778")
+            # 5552905:1772-1778 淬毒攻击：生命回复变为相反数
+            d = -1.0
+            if self._var(226) != 0 and self._v226(4) > 3:
+                d *= 1 - (self._v226(4) - 3) * 0.25
+            value *= d
         value -= self._var(192)
         value -= self.poison
         if value < 0 and self._v232():
@@ -1736,8 +2976,8 @@ class EnemyProperty:
             raise NotImplementedError("estatus537 未复刻：5552905:1807-1809")
         if value < 0:
             value = 0
-        if self._est(48) is not None:
-            raise NotImplementedError("estatus48 未复刻：5552905:1811")
+        if self._est(48) is not None and self._est_q(48, q) is not None:
+            value -= self._est_q(48, q)          # 5552905:1811 幽冥剧毒压制回复
         return value
 
     def mcleardebuff(self) -> None:
@@ -1755,7 +2995,20 @@ class EnemyProperty:
             i[0] -= 1
             if i[0] >= 50 or i[0] < 0:
                 raise NotImplementedError("mdebuff 时长越界：37263335:6-9（%r）" % (i,))
-            if i[1] not in (1, 521, 522, 77):
+            # 37263335:10-665 的 case 只对列出的 id 有逐回合效果；
+            # 15/58/69/1/521/522/77 等不在列表里 → Ruby case 落空 = 无操作。
+            # 还原类效果在到期时的 player_end_debuff（37263335:706-1098）。
+            skilldmg_47 = 0.0
+            if i[1] == 47:                    # 37263335:146-150 巫蛊咒术
+                b = float(str(i[2]).split("-")[1])
+                a = max(self.edamage + b - getattr(self, "zuzhou", 0), 0) \
+                    * float(str(i[2]).split("-")[2]) / 100
+                self.zuzhou = self.edamage
+                skilldmg_47 = self.magicdam0(i[3], a + b)
+                skilldmg += skilldmg_47
+            elif i[1] in (1, 15, 521, 522, 58, 69, 77):
+                pass
+            else:
                 raise NotImplementedError(
                     "mdebuff 技能 %r 的逐回合效果未复刻：37263335:11-665" % (i[1],))
             if i[1] == 521 and i[0] == 0:         # 37263335:794-795 魔童之爪
@@ -1803,11 +3056,18 @@ class EnemyProperty:
                     self.oldeshieldcomp[a] -= 5
                 self.emiss[a] /= i[2]
                 self.eshield[a] = self.actor.rshield(self.oldeshield[a])
+        elif sid in (15, 58):   # 37263335:920-923 雷霆一击/烈火精灵 还原攻速
+            self.oldmcombo += float(str(i[2]).split("-")[2]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        elif sid == 69:         # 37263335:932-937 伤残恐惧 还原命中
+            self.mhitrate += float(str(i[2]).split("-")[0]) / 100
+            if self._est(86) is not None:
+                self.mphysicaldef /= 1 + self._est(86) / 100.0
         elif sid == 77:   # 恶念瞥视
             if self.ehp[i[3]] > 0:
                 self.animation = list(dict.fromkeys(self.animation))
                 self.nowin = 0
-                self.edamage = int(self.edamage)
+                self._set_edamage(int(self.edamage))    # 37263335:942 setter
                 self.afterevent.append([2])
                 for j in range(len(self.elist)):
                     self.ehp[j] = 0
@@ -1815,7 +3075,7 @@ class EnemyProperty:
                         self.emirror.append(None)
                     self.emirror[j] = "100-100"
                 if self.edamage < 0:
-                    self.edamage = 0
+                    self._set_edamage(0)                # 37263335:949 setter
                     self.mhpre = 0
         else:
             raise NotImplementedError(
@@ -1881,49 +3141,399 @@ class EnemyProperty:
     # ------------------------------------------------------- 伤害/恢复公式
 
     def mturn_damage(self, i: int) -> float:
-        """`5552905:1303`。"""
+        """`5552905:1303`。已实现 66（最低伤害，1307-1314）。"""
         mcombo = self.mturn_combo_ok(i)
         d = max(
             max(self.ma - self.ed[i], 0) * self.enodamage[i] * self.mhitrate
             * self.mcrit * self.enemy_miss(i) * self.eshield[i]
             - self.edecdamage[i], 0) * mcombo
         d += self.mtd_extra(i)
-        if self.have_skill(i, 66):
-            raise NotImplementedError("最低伤害未复刻：5552905:1307-1314")
+        if self.have_skill(i, 66):            # 1307-1314 最低伤害
+            if d <= 0:
+                return 0
+            return mcombo * self.mhitrate * self.enemy_miss(i)
+        if self.have_skill(i, 245):           # 1312-1314 被控制
+            return 1
         return d
 
     def mtd_extra(self, i: int) -> float:
-        """`5552905:1387`：玩家普攻法球。"""
+        """`5552905:1387`：玩家普攻法球。
+
+        已实现：150（妖精长枪）、170/180（金箍棒/黯灭，需 @jgbcheck）、
+        85/182 的第一段（仅对 A 阶段 @etd 非空时，1408-1423）。
+        """
         if self.have_skill(i, 66):
             return 0
-        d = 0
+        d = 0.0
         if self.mequip_has(43) and self.elevel[i] < 26:
             raise NotImplementedError("淬毒之珠未复刻：5552905:1392-1394")
         if self.mequip_has(150) and self.elevel[i] < 26:  # 妖精长枪
             d += self.emagicdam2(i, self.mhitrate * min(self.ma * 0.016, 1600))
         if self.mequip_has(31):
             raise NotImplementedError("暗影邪典法球未复刻：5552905:1398-1401")
-        if self.mequip_has(170) or self.mequip_has(180):
-            raise NotImplementedError("金箍棒/黯灭法球未复刻：5552905:1402-1404")
-        if self.mequip_has(120):
+        if (self.mequip_has(170) or self.mequip_has(180)) and self.jgbcheck:
+            # 5552905:1402-1404 金箍棒/黯灭
+            if self.enemy_miss(i) > 0:
+                d += self.mhitrate * 0.02 * max(self.ma - self.ed[i], 0) \
+                    * self.enemy_miss(i) * self.enopuredam[i]
+        if self.mequip_has(120) and self.enemy_miss(i) > 0:  # 散魂剑
             raise NotImplementedError("散魂剑法球未复刻：5552905:1405-1407")
+        if getattr(self, "etd", None) is not None:
+            # 5552905:1408-1423：对 A 阶段的闪电链第一段
+            if self.mequip_has(182) or (self.mequip_has(85) and self.ebkb[i] == 0):
+                if self.mequip_has(182):
+                    count, rate, dam = 9, 0.9, 0.01 * self.ma
+                else:
+                    count, rate, dam = 5, 0.8, 800
+                if self.enemy_miss(i) > 0 and not self.have_skill(i, 81):
+                    d += dam * self.mhitrate * self.enemy_miss(i) * self.enopuredam[i]
+                if self.got_p_val(self.elist[i], 157) or self._est(304) == i:
+                    # 军团作战/永恒天锁弹射段
+                    for j in range(1, count):
+                        if self.enemy_miss(i) > 0:
+                            d += dam * (rate ** j) * self.enemy_miss(i)
         if self._var(231) > 0 and self._var(231) in self.mequip:
             raise NotImplementedError("夜魔祭品法球未复刻：5552905:1425-1442")
         d *= self.mturn_combo_ok(i)
         return d
 
     def mtd_steal(self, i: int) -> float:
+        """`5552905:1446`：生命偷盗。已实现 180 黯灭（jgbcheck）。"""
         if self.have_skill(i, 66):
             return 0
-        if self.mequip_has(180):
-            raise NotImplementedError("黯灭偷取未复刻：5552905:1446-1455")
-        return 0
+        d = 0.0
+        if self.mequip_has(180) and self.jgbcheck:   # 1451-1453 黯灭
+            if self.enemy_miss(i) > 0:
+                d += 0.02 * max(self.ma - self.ed[i], 0) \
+                    * self.enemy_miss(i) * self.enopuredam[i]
+        d *= self.mhitrate * self.mturn_combo_ok(i)
+        return d
 
     def mrealdam(self, q: int, dam: float) -> float:
         """`5552905:1727`：护盾抵消。样本 @ehudun=0。"""
         if self.ehudun[q] > 0:
             raise NotImplementedError("护盾 @ehudun 未复刻：5552905:1728-1736")
         return dam
+
+    # ------------------------- 怪物侧伤害公式（5552905_战斗流程定义.rb）
+
+    def _no_summon(self) -> bool:
+        return (self.summon0 is None and self.summon1 is None
+                and self.summon2 is None and self.summon3 is None)
+
+    def eholydam(self, dam: float) -> float:
+        """`5552905:1457`：怪物纯粹/神圣伤害（398 上限只对本体生效）。"""
+        if self._no_summon():
+            if self._est(398) is True and dam > 0:
+                dam = min(dam, 0.01 * self.mmaxhp)
+        return dam
+
+    def eholydam0(self, dam: float) -> float:
+        """`5552905:1463`：怪物针对玩家本体的纯粹伤害。"""
+        if self._est(398) is True and dam > 0:
+            dam = min(dam, 0.01 * self.mmaxhp)
+        return dam
+
+    def magicdam(self, q: int, dam: float) -> float:
+        """`5552905:1487`：怪物魔法伤害。
+
+        样本里 estatus92（奥术光环）/estatus374/灵匣/estatus398 都不成立，
+        但前缀的 estatus92 与后缀 398 上限仍按原文实现。
+        """
+        if self._est(92) is not None:                       # 奥术光环
+            dam *= 1 + self._est(92) / 100.0
+        if self._no_summon():
+            if q >= 0:
+                dam = max(dam * self.eskilldamage[q] * self.mskilldef
+                          * self.mmagicdef[1] - self.mmagicdef[0], 0)
+            else:
+                dam = max(dam * self.mskilldef * self.mmagicdef[1]
+                          - self.mmagicdef[0], 0)
+            if self._est(374) is not None and self._est_q(374, q) != 0 \
+                    and q >= 0:
+                if dam > 0:
+                    dam *= -1
+            elif self.mequip_has(72) and self._var_elem(181, 72) == -1 \
+                    and self.mlevel < 31 and self.actor.sp >= 100:
+                if dam > 0:
+                    dam *= -0.2                          # 灵匣
+            if self._est(398) is True and dam > 0:
+                dam = min(dam, 0.01 * self.mmaxhp)
+        else:
+            if q >= 0:
+                dam = max(dam * self.eskilldamage[q] * self.actor.magicdef[1]
+                          - self.actor.magicdef[0], 0)
+            else:
+                dam = max(dam * self.actor.magicdef[1] - self.actor.magicdef[0], 0)
+        return dam
+
+    def magicdam0(self, q: int, dam: float) -> float:
+        """`5552905:1512`：怪物针对玩家本体的魔法伤害。"""
+        if self._est(92) is not None:
+            dam *= 1 + self._est(92) / 100.0
+        if q >= 0:
+            dam = max(dam * self.eskilldamage[q] * self.mskilldef
+                      * self.mmagicdef[1] - self.mmagicdef[0], 0)
+        else:
+            dam = max(dam * self.mskilldef * self.mmagicdef[1]
+                      - self.mmagicdef[0], 0)
+        if self._est(374) is not None and self._est_q(374, q) != 0:
+            if dam > 0:
+                dam *= -1
+        elif self.mequip_has(72) and self._var_elem(181, 72) == -1 \
+                and self.mlevel < 31 and self.actor.sp >= 100:
+            if dam > 0:
+                dam *= -0.2                                 # 灵匣
+        if self._est(398) is True and dam > 0:
+            dam = min(dam, 0.01 * self.mmaxhp)
+        return dam
+
+    def backlashdam(self, q: int, dam: float) -> float:
+        """`5552905:1679`：怪物反噬魔法伤害。"""
+        if self.ebkb[q] > 0:                                # 魔免不计算
+            return 0
+        if self._est(299) is not None and self._est_q(299, q) is not None:
+            enomagic = max(self.enomagic[q] + self._est_q(299, q), 0)
+        else:
+            enomagic = max(self.enomagic[q], 0)
+        if self._est(92) is not None:
+            dam *= 1 + self._est(92) / 100.0
+        dam = max(dam * enomagic * self.eskilldamage[q] - self.edecmagic[q], 0)
+        if self._est(360) is not None:                      # 永恒天锁
+            raise NotImplementedError("estatus360 永恒天锁未复刻：5552905:1690-1701")
+        if self._est(108) is not None and self._est_q(108, q) is not None:
+            shield = self._est_q(108, q)
+            if shield[0] >= dam:
+                shield[0] -= dam
+                dam = 0
+            else:
+                dam -= shield[0]
+                shield[0] = 0
+        if self.have_skill(q, 390):                         # 魔法护盾
+            raise NotImplementedError("魔法护盾未复刻：5552905:1713-1715")
+        if self.ehudun[q] > 0:
+            raise NotImplementedError("护盾 @ehudun 未复刻：5552905:1716-1724")
+        return dam
+
+    def mskillphydam(self, q: int, dam: float) -> float:
+        """`5552905:1739`：玩家特殊物理伤害（打到怪物身上）。"""
+        dam = max(dam * self.enodamage[q] * self.eshield[q], 0)
+        if self._est(76) is True:
+            return 0
+        return dam
+
+    def backphydam(self, q: int, dam: float) -> float:
+        """`5552905:1744`：怪物反噬物理伤害。"""
+        dam = max(dam * self.enodamage[q] * self.eshield[q] * self.emakedamage[q], 0)
+        if self._est(76) is True:
+            return 0
+        return dam
+
+    def poison_damage(self, q: int, d: float) -> float:
+        """`5552905:1070`：毒素伤害。"""
+        d = self.epoison_physical(q, d)
+        if self._no_summon():
+            if self.mequip_has(212) and self._est_q(385, q) == 1 \
+                    and self.ebkb[q] == 0:
+                if d > 0:
+                    d *= -0.3                            # 腐蚀之球
+            else:
+                v226 = self._var(226)
+                if v226:
+                    d *= 1 - self._v226(4) * 0.1
+            if self._v232():
+                for j in self._v232():
+                    if j[0] == 5:
+                        d *= 1 + 0.1 * j[2]
+                        break
+            if self._est(398) is True and d > 0:
+                d = min(d, 0.01 * self.mmaxhp)
+        return d
+
+    def poison_damage0(self, q: int, d: float) -> float:
+        """`5552905:1092`：针对本体的毒素伤害。"""
+        d = self.ephysicaldam0(q, d)
+        if self.mequip_has(212) and self._est_q(385, q) == 1 \
+                and self.ebkb[q] == 0:
+            if d > 0:
+                d *= -0.3                        # 腐蚀之球
+        else:
+            if self._var(226) != 0:
+                d *= 1 - self._v226(4) * 0.1
+        if self._v232():
+            for j in self._v232():
+                if j[0] == 5:
+                    d *= 1 + 0.1 * j[2]
+                    break
+        if self._est(398) is True and d > 0:
+            d = min(d, 0.01 * self.mmaxhp)
+        return d
+
+    def mjiaoxie(self, i: int) -> None:
+        """`5552905:1929`：缴械玩家（与 mxuanyun 同构，只动 mcanattack）。"""
+        if self.mequip_has(134) and self._est(134) is None:
+            self._est_set(134, 1)
+            return
+        if self.mequip_has(182):
+            i = max(i - 5, 0)
+        elif self.mequip_has(171):
+            i = max(i - 3, 0)
+        if self.mequip_has(168) or self.mequip_has(214):
+            if self.mofang > 0:
+                i = 0
+        if self._est(333):
+            i = 0
+        if self._var(226) is not None and self._v226(24) >= 1:
+            if self._est(265) is None:
+                self.oldmshield += 5 * self._v226(24)
+                self.mshield = self.actor.rshield(self.oldmshield)
+        if self.mequip_has(186) or self.mequip_has(67):
+            raise NotImplementedError("支配头盔反弹缴械未复刻：5552905:1949-1958")
+        if i > 0 and self.mcanattack < i:
+            self.mcanattack = i
+
+    def ejiaoxie(self, q: int, i: int) -> None:
+        """`5552905:2041`：缴械怪物 q。"""
+        if self._est(345) == 1 or self._est(362) == 1 \
+                or self.eskill[q].get(118) is not None:
+            return
+        if self._est(280) is not None and self._est_q(280, q) is not None:
+            return                               # 磐石皮肤
+        if self.ecanattack[q] < i:
+            self.ecanattack[q] = i
+
+    def epoison_physical(self, q: int, dam: float) -> float:
+        """`ephysicaldam`（5552905:1467）：怪物特殊物理伤害（带召唤物分支）。"""
+        if not self._no_summon():
+            dam *= max(self.actor.prshield(self.actor.shield) * self.emakedamage[q], 0)
+        else:
+            dam *= max(self.mshield * self.mphysicaldef * self.emakedamage[q], 0)
+            if self._est(374) is not None and self._est_q(374, q) != 0:
+                if dam > 0:
+                    dam *= -1
+            if self._est(398) is True and dam > 0:
+                dam = min(dam, 0.01 * self.mmaxhp)
+        return dam
+
+    # ------------------------------------------------- 眩晕/沉默辅助（5552905）
+
+    def mxuanyun(self, i: int) -> None:
+        """`5552905:1894`：眩晕玩家。样本装备不命中 134/182/171/168/214/186/67。"""
+        if self.mequip_has(134) and self._est(134) is None:  # 永恒之盘
+            self._est_set(134, 1)
+            return
+        if self.mequip_has(182):                             # 超凡缚灵锁
+            i = max(i - 5, 0)
+        elif self.mequip_has(171):                           # 缚灵锁
+            i = max(i - 3, 0)
+        if self.mequip_has(168) or self.mequip_has(214):     # 崎岖星蚀
+            if self.mofang > 0:
+                i = 0
+        if self._est(333):
+            i = 0
+        if self._var(226) != 0 and self._v226(24) >= 1:      # 万邪不侵
+            if self._est(265) is None:
+                self.oldmshield += 5 * self._v226(24)
+                self.mshield = self.actor.rshield(self.oldmshield)
+        if self.mequip_has(186) or self.mequip_has(67):      # 支配头盔
+            raise NotImplementedError("支配头盔反弹眩晕未复刻：5552905:1914-1923")
+        if i > 0 and not self.firstxiwa:
+            self.firstdizzy = True
+        if i > 0 and self.mcanattack < i:
+            self.mcanattack = i
+        if i > 0 and self.mcanspell < i:
+            self.mcanspell = i
+        if i > 0 and self.mdizzy < i:
+            self.mdizzy = i
+
+    def exuanyun(self, q: int, i: int) -> None:
+        """`5552905:1993`：眩晕怪物 q。"""
+        if self._est(345) == 1 or self._est(362) == 1:
+            return
+        if self._est(203) is not None and self._est_q(203, q) is not None:
+            return                                           # 海妖外壳
+        if self._est(280) is not None and self._est_q(280, q) is not None:
+            a = i - self._est_q(280, q)                      # 磐石皮肤
+            if a > 0:
+                if self.ecanattack[q] < a:
+                    self.ecanattack[q] = a
+                if self.ecanspell[q] < a:
+                    self.ecanspell[q] = a
+                if self.edizzy[q] < a:
+                    self.edizzy[q] = a
+            return
+        if self.ecanattack[q] < i:
+            self.ecanattack[q] = i
+        if self.ecanspell[q] < i:
+            self.ecanspell[q] = i
+        if self.edizzy[q] < i:
+            self.edizzy[q] = i
+        if self.got_p_val(self.elist[q], 118):               # 飓风
+            if self._est(118) is not None and self._est_q(118, q) is not None:
+                if self.ecanspell[q] > 0:
+                    self.mmisszero -= 1
+                    self.oldmcombo += self._est_q(118, q)[1] * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    est118 = self._est(118)
+                    if isinstance(est118, dict):
+                        est118[q] = None
+                    else:
+                        self._est_set(118, None)
+                    self.eskill[q].pop(118, None)
+
+    def mchenmo(self, i: int) -> None:
+        """`5552905:1961`：沉默玩家。"""
+        if self.mequip_has(134) and self._est(134) is None:
+            self._est_set(134, 1)
+            return
+        if self.mequip_has(182):
+            i = max(i - 5, 0)
+        elif self.mequip_has(171):
+            i = max(i - 3, 0)
+        if self.mequip_has(168) or self.mequip_has(214):
+            if self.mofang > 0:
+                i = 0
+        if self._est(333):
+            i = 0
+        if self._var(226) is not None and self._v226(24) >= 1:
+            if self._est(265) is None:
+                self.oldmshield += 5 * self._v226(24)
+                self.mshield = self.actor.rshield(self.oldmshield)
+        if self.mequip_has(186) or self.mequip_has(67):
+            raise NotImplementedError("支配头盔反弹沉默未复刻：5552905:1981-1990")
+        if i > 0 and self.mcanspell < i:
+            self.mcanspell = i
+
+    def echenmo(self, q: int, i: int) -> None:
+        """`5552905:2022`：沉默怪物 q。"""
+        if self._est(345) == 1 or self._est(362) == 1:
+            return
+        if self._est(280) is not None and self._est_q(280, q) is not None:
+            return                                           # 磐石皮肤
+        if self.ecanspell[q] < i:
+            self.ecanspell[q] = i
+        if self.got_p_val(self.elist[q], 118):               # 飓风
+            if self._est(118) is not None and self._est_q(118, q) is not None:
+                if self.ecanspell[q] > 0:
+                    self.mmisszero -= 1
+                    self.oldmcombo += self._est_q(118, q)[1] * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    self._est(118).update({q: None})
+                    self.eskill[q].pop(118, None)
+
+    def check_player_ghost(self) -> bool:
+        """`37263335:1399`：玩家是否处于幽魂形态（mdebuff 4/6/379/387）。"""
+        for i in self.mdebuff:
+            if i[1] in (4, 6, 379, 387):
+                return True
+        return False
+
+    def check_player_nec(self) -> bool:
+        """`37263335:1407`：玩家是否处于鬼魅形态（mdebuff 161）。"""
+        for i in self.mdebuff:
+            if i[1] == 161:
+                return True
+        return False
 
     def emagicdam2(self, q: int, dam: float) -> float:
         """`5552905:1640`：玩家固定魔法伤害。"""
@@ -1973,27 +3583,70 @@ class EnemyProperty:
         return d
 
     def enormal_attack(self, q: int, combo: float | None = None) -> float:
-        """`5552905:903`：怪物的普攻附带法球。样本技能表 72/6/75 都不命中。"""
+        """`5552905:903`：怪物的普攻附带法球。
+
+        已实现：26（元素冲击）、29（淬毒攻击）、37（盛宴）；
+        其余法球技能命中即报错。
+        """
         if combo is None:
             combo = self.ecombo[q]
         if self.have_skill(q, 104):
             raise NotImplementedError("狂战士之血未复刻：5552905:905-908")
-        for sid in (2, 154, 26, 153, 364, 295, 29, 37, 96, 119, 175, 233, 276):
+        d = 0.0
+        # 909-923：fq/命中系数（万邪不侵/护腕/知识之书在样本里都不成立）
+        fq = 1.0
+        if self._est(230) != 1:
+            if self._var(226) != 0 and self._v226(24) >= 1:   # 万邪不侵
+                fq *= 1 - 0.05 * self._v226(24)
+            if self.mequip_has(12) and self.mlevel < 16:      # 护腕
+                fq *= 0.55
+            if self.mequip_has(163) and self.mlevel < 26:     # 知识之书
+                fq *= 0.45
+            plmiss = self.player_miss(q)
+        else:
+            plmiss = 1 - self.actor.miss
+        if self.have_skill(q, 2):             # 924-930 腐蚀毒素
+            raise NotImplementedError("怪物法球技能 2 未复刻：5552905:924-930")
+        if self.have_skill(q, 154):           # 931-938 幽冥之触
+            raise NotImplementedError("怪物法球技能 154 未复刻：5552905:931-938")
+        if self.have_skill(q, 26):            # 939-945 元素冲击
+            if self._est(230) == 2:
+                d += self.magicdam0(q, int(self.eskill[q][26]) * fq) * combo
+            else:
+                d += self.magicdam(q, int(self.eskill[q][26]) * fq) * combo
+        for sid in (153, 364, 295):           # 946-989 不朽之力/碎裂冲击/星蚀之力
             if self.have_skill(q, sid):
                 raise NotImplementedError(
-                    "怪物法球技能 %d 未复刻：5552905:924-1057" % sid)
+                    "怪物法球技能 %d 未复刻：5552905:946-989" % sid)
+        if self.have_skill(q, 29):            # 990-996 淬毒攻击
+            if self._est(230) == 2:
+                d += self.poison_damage0(q, int(self.eskill[q][29]) * fq) * combo
+            else:
+                d += self.poison_damage(q, int(self.eskill[q][29]) * fq) * combo
+        if self.have_skill(q, 37):            # 997-1003 盛宴
+            if self._est(230) == 2:
+                d += self.eholydam0(
+                    self.mmaxhp * float(self.eskill[q][37]) / 100.0 * fq) * combo
+            else:
+                d += self.epoison_physical(
+                    q, self.mmaxhp * float(self.eskill[q][37]) / 100.0 * fq) * combo
+        for sid in (96, 119, 175, 233, 276):  # 1004-1057 阎刃/腐尸毒/重型机炮等
+            if self.have_skill(q, sid):
+                raise NotImplementedError(
+                    "怪物法球技能 %d 未复刻：5552905:1004-1057" % sid)
         if self._var(231) > 0:
             raise NotImplementedError("夜魔祭品法球未复刻：5552905:967-981")
         if self._est(350) is not None:
             raise NotImplementedError("赎罪未复刻：5552905:1058-1064")
-        return 0
+        return d
 
     def eturn_damage2(self, i: int) -> float:
-        """`5552905:1112`：怪物每回合被动伤害。"""
-        d = 0
-        for sid in (17, 268):
-            if self.have_skill(i, sid):
-                raise NotImplementedError("回合被动技能 %d 未复刻：5552905:1115-1125" % sid)
+        """`5552905:1112`：怪物每回合被动伤害。已实现 17（永恒献祭）。"""
+        d = 0.0
+        if self.have_skill(i, 17):            # 5552905:1115-1117 永恒献祭
+            d += self.eholydam(float(self.eskill[i][17]))
+        if self.have_skill(i, 268):
+            raise NotImplementedError("回合被动技能 268 未复刻：5552905:1121-1125")
         for key in (287, 305, 108):
             if self._est(key) is not None:
                 raise NotImplementedError("estatus%d 回合伤害未复刻：5552905:1118-1137" % key)
