@@ -58,7 +58,8 @@ from .game_actor import GameActor
 from .optimizer import actor_view
 from .state import DEFAULT_GAME_DIR, State
 
-__all__ = ["serve", "process_request", "parse_line", "IO_DEFAULT"]
+__all__ = ["serve", "process_request", "parse_line", "recent_diagnostics",
+           "IO_DEFAULT"]
 
 IO_DEFAULT = os.environ.get("DSH_IO_DIR") or os.path.join(
     DEFAULT_GAME_DIR, "helper", "io")
@@ -80,6 +81,24 @@ def _log(io_dir: str, text: str) -> None:
             f.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), text))
     except OSError:
         pass
+
+
+# `serve()` 启动时设置；`process_request()` 单测时可能为空（那就只记内存）
+_LOG_IO: list[str | None] = [None]
+_RECENT: list[str] = []
+
+
+def _log_calc(_state: State, text: str) -> None:
+    _RECENT.append(text)
+    if len(_RECENT) > 200:
+        del _RECENT[:100]
+    if _LOG_IO[0]:
+        _log(_LOG_IO[0], text)
+
+
+def recent_diagnostics() -> list[str]:
+    """最近的 -1 / BUG 原因（面板或测试可以直接读）。"""
+    return list(_RECENT)
 
 
 # --------------------------------------------------------------------- 协议
@@ -139,11 +158,14 @@ def process_request(state: State, line: str) -> str:
                              actor=actor_view(actor))
         prop.cal_enemy()
         return reply(prop.got_damage(), prop.got_spcost())
-    except NotImplementedError:
-        # 未实现的机制（如回音击）：CALC 对异常也是记 -1
+    except NotImplementedError as exc:
+        # 未实现的机制（如回音击）：CALC 对异常也是记 -1。
+        # 记下原因，方便你看 -1 比例里有多少是「暂时算不了」。
+        _log_calc(state, "NOTIMPL eid=%d %s: %s"
+                  % (eid, equip_text, str(exc).split("：")[0][:60]))
         return reply(-1, -1)
     except Exception as exc:                                    # noqa: BLE001
-        _log(os.path.dirname(line) or ".", "BUG eid=%d: %r" % (eid, exc))
+        _log_calc(state, "BUG eid=%d %s: %r" % (eid, equip_text, exc))
         return reply(-1, -1)
 
 
@@ -176,6 +198,7 @@ def serve(io_dir: str | None = None, once: bool = False,
     state: State | None = None
     world_mtime = None
     last_seq = None
+    _LOG_IO[0] = io_dir
     _log(io_dir, "core calc service start（io=%s）" % io_dir)
 
     while True:
