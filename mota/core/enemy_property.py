@@ -3181,7 +3181,10 @@ class EnemyProperty:
     def mrecover2(self, value: float) -> float:
         if value > 0 and self._est(198) is not None:
             raise NotImplementedError("壮烈成仁未复刻：5552905:1875")
-        return value
+        # 5552905:1888 是 `return value.to_i` —— 截断成整数，不能漏。
+        # 漏了这一句会让 47.617 * 1.8 算出 85.71 而不是 47 * 1.8 = 84.6，
+        # 表现为「每回合回血差 1~2」（motaSave60 的 43 条差异里有一批是这个）。
+        return int(value)
 
     def manareply(self, val: float) -> float:
         """`5552905:1749`。样本：var 状态为空，msprerate=1。"""
