@@ -27,7 +27,9 @@ sys.path.insert(0, ROOT)
 from mota.core.optimizer import (  # noqa: E402
     Candidate,
     best_loadout,
+    best_loadout_iterative,
     enumerate_loadouts,
+    evaluate,
     is_no_damage,
     sort_key,
 )
@@ -122,6 +124,53 @@ class TestSortOrder(unittest.TestCase):
         self.assertLess(sort_key(ok), sort_key(err))
 
 
+class TestIterative(unittest.TestCase):
+    """迭代式多格搜索：在单格最优的基础上再换，直到不再变好。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.state = State.from_save(SAVE)
+
+    def test_improves_or_equals_single(self):
+        """迭代结果不会比单格最优差。"""
+        single = best_loadout(self.state, 203, 38, pool=POOL, slots=6,
+                              current=CUR, dup_whitelist=[8, 84], max_hp=100000)
+        it = best_loadout_iterative(self.state, 203, 38, pool=POOL, slots=6,
+                                    current=CUR, dup_whitelist=[8, 84],
+                                    max_hp=100000)
+        final = evaluate(self.state, 203, 38, it.final)
+        self.assertTrue(final.ok)
+        # 排序键不差于单格最优
+        self.assertLessEqual(sort_key(final), sort_key(single.best))
+
+    def test_converges(self):
+        """轮数不超过 max_rounds，且终点和最后一轮一致。"""
+        it = best_loadout_iterative(self.state, 203, 38, pool=POOL, slots=6,
+                                    current=CUR, dup_whitelist=[8, 84],
+                                    max_hp=100000, max_rounds=3)
+        self.assertLessEqual(it.rounds, 3)
+        if it.steps:
+            self.assertEqual(it.final, it.steps[-1].equips)
+
+    def test_no_improvement_stops_early(self):
+        """已经最优时轮数为 0。"""
+        it = best_loadout_iterative(self.state, 203, 38, pool=POOL, slots=6,
+                                    current=[150, 147, 140, 42, 22, 59],
+                                    dup_whitelist=[8, 84], max_hp=100000,
+                                    max_rounds=3)
+        self.assertEqual(it.rounds, 0)
+        self.assertFalse(it.improved)
+
+    def test_max_rounds_one_equals_single(self):
+        """max_rounds=1 时就是一格搜索。"""
+        single = best_loadout(self.state, 210, 11, pool=POOL, slots=6,
+                              current=CUR, dup_whitelist=[8, 84], max_hp=100000)
+        it = best_loadout_iterative(self.state, 210, 11, pool=POOL, slots=6,
+                                    current=CUR, dup_whitelist=[8, 84],
+                                    max_hp=100000, max_rounds=1)
+        self.assertEqual(it.final, single.best.equips)
+
+
 class TestEndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -191,6 +240,7 @@ def main() -> int:
     suite = loader.loadTestsFromTestCase(TestEnumeration)
     suite.addTests(loader.loadTestsFromTestCase(TestNoDamage))
     suite.addTests(loader.loadTestsFromTestCase(TestSortOrder))
+    suite.addTests(loader.loadTestsFromTestCase(TestIterative))
     suite.addTests(loader.loadTestsFromTestCase(TestEndToEnd))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1

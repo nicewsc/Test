@@ -317,3 +317,68 @@ def best_loadout(
     result.ranked.sort(key=sort_key)
     result.best = result.ranked[0] if result.ranked else None
     return result
+
+
+@dataclass
+class IterativeResult:
+    """迭代式多格搜索的结果。"""
+
+    start: tuple[int, ...]
+    final: tuple[int, ...]
+    steps: list[Candidate] = field(default_factory=list)
+    rounds: int = 0
+
+    @property
+    def improved(self) -> bool:
+        return self.final != self.start
+
+    def summary(self) -> str:
+        lines = ["起点 %s" % (list(self.start),)]
+        for cand in self.steps:
+            lines.append("  -> %s" % cand)
+        lines.append("终点 %s（%d 轮）" % (list(self.final), self.rounds))
+        return "\n".join(lines)
+
+
+def best_loadout_iterative(
+    state: State,
+    eid: int,
+    evid: int,
+    pool: Sequence[int] | None = None,
+    slots: int | None = None,
+    current: Sequence[Any] | None = None,
+    max_rounds: int = 3,
+    **kwargs: Any,
+) -> IterativeResult:
+    """迭代式多格搜索：每轮在当前最优点上再做一次「单格替换」，直到不再变好。
+
+    为什么这样做而不是全排列：
+      6 格 × 20 件的全排是 6 万组，每组跑一遍 `EnemyProperty` 太慢。
+      但「配装」的目标函数基本是单调的——一次只换一件，如果换了变好就保留、
+      再继续换下一件，通常 2~3 轮就收敛。代价是可能停在局部最优，不保证全局。
+
+    参数和 `best_loadout` 一致，额外的 `max_rounds` 限制最多迭代几轮
+    （默认 3；每轮 55 组左右，3 轮 ≈ 165 次计算）。
+
+    返回 `IterativeResult`，`steps` 是每一轮选出的候选，`final` 是终点配装。
+    要拿终点的详细数值，对它再调一次 `evaluate` 即可。
+    """
+    cur = _norm(current) if current is not None else None
+    if cur is None:
+        try:
+            actor = state.actor()
+            cur = _norm(actor.attrs.get("equip_id") or actor.attrs.get("equips") or [])
+        except Exception:                                      # noqa: BLE001
+            cur = tuple([0] * int(slots or 6))
+
+    result = IterativeResult(start=tuple(cur), final=tuple(cur))
+    for _ in range(max(int(max_rounds), 1)):
+        res = best_loadout(
+            state, eid, evid, pool=pool, slots=slots, current=cur, **kwargs)
+        if res.best is None or res.best.equips == result.final:
+            break
+        result.steps.append(res.best)
+        result.final = res.best.equips
+        cur = res.best.equips
+        result.rounds += 1
+    return result
