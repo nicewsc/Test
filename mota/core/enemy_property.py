@@ -1159,6 +1159,13 @@ class EnemyProperty:
                         self.efight[q].append(sid)
                         self.efightvalue[q].append(
                             zdvalue[q][pair] + "-" + str(len(self.elist) - 2 - j))
+                elif sid in (87, 365):                    # 2983-2996 霜冻护甲/极寒之拥
+                    # 和 60 同构：最后一项追加目标索引，然后对每个怪各 push 一份
+                    self.efightvalue[q][-1] += "-" + str(len(self.elist) - 1)
+                    for j in range(len(self.elist) - 1):
+                        self.efight[q].append(sid)
+                        self.efightvalue[q].append(
+                            zdvalue[q][pair] + "-" + str(len(self.elist) - 2 - j))
                 elif sid in (79, 181):                    # 1413-1421 法力虚空/黑洞
                     a = self.efight[q][-1]
                     b = self.efightvalue[q][-1]
