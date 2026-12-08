@@ -912,6 +912,10 @@ class EnemyProperty:
                 tdcheck2 = True
                 self.afterevent.append([105, 20])
                 self._est_set(233, True)
+        # 是否发动跳刀（96098059:1138-1140）：目标重置为最后一只怪——
+        # 多怪战斗的攻击目标从这里开始，漏掉会先打 index 0（212 的 DIFF 根因）
+        self.rtarget = len(self.elist) - 1
+        self.target = self.elist[self.rtarget]
         # 跳刀/黑皇杖/猎鹰/希瓦/永世法衣（96098059:1138-1187）
         for eid in (74, 156, 195, 211):
             if self.mequip_has(eid) and self._var_elem(181, eid) == -1:
@@ -3077,9 +3081,17 @@ class EnemyProperty:
                 if self.edamage < 0:
                     self._set_edamage(0)                # 37263335:949 setter
                     self.mhpre = 0
-        else:
+        elif sid in (2, 3, 4, 5, 6, 7, 9, 10, 62, 25, 85, 88, 89, 106, 111,
+                     116, 120, 126, 140, 197, 202, 230, 233, 234, 265, 282,
+                     292, 307, 311, 328, 330, 351, 387, 392, 398, 516, 517,
+                     523, 524, 525, 526, 528, 529, 531, 532, 533, 538, 539,
+                     540, 541):
+            # 37263335:706-1098 的 case 里存在、但本模块未实现的到期效果
             raise NotImplementedError(
                 "player_end_debuff 技能 %r 未复刻：37263335:706-1410" % (sid,))
+        else:
+            # 不在 Ruby case 列表里的 id（如 47）：到期无操作
+            pass
 
     def checktarget(self) -> None:
         """`5552905:2106`。"""

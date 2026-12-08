@@ -95,6 +95,119 @@ ASSUME_YMJL = None
 ASSUME_EFFECT_SURFACE_ALPHA = 0
 
 
+# ---------------------------------------------------------------------------
+# Monster.equipLoad 的大属性装备表（22572262_装备属性拓展.rb:5-59）。
+# Monster.Load 末尾会调 equipLoad（1212556_怪物属性拓展.rb:898），所以无论
+# 存档模式还是快照模式，这批改写都会在战斗计算之前生效。
+#
+# 元组字段与 eset 的形参一一对应（22572262:66-77）：
+#     eset(id, atk, pdef, str, dex, int, price=nil)
+#     $data_weapons[id].str_plus = atk    # 第 2 参
+#     $data_weapons[id].dex_plus = pdef   # 第 3 参
+#     $data_weapons[id].atk      = str    # 第 4 参
+#     $data_weapons[id].pdef     = dex    # 第 5 参
+#     $data_weapons[id].mdef     = int    # 第 6 参
+#     price 不为 nil 时同时改写 price
+# 即这里的元组是 (str_plus, dex_plus, atk, pdef, mdef, price)。
+# ---------------------------------------------------------------------------
+WEAPON_ESET: dict[int, tuple[int, int, int, int, int, int | None]] = {
+    51: (1350, 0, 0, 30, 0, None),          # 水晶剑二阶
+    63: (1350, 0, 0, 0, 0, None),           # 水晶剑（寒冰）
+    68: (2000, 0, 0, 0, 0, None),           # 闪烁匕首
+    76: (2700, 0, 0, 0, 80, None),          # 红杖2级
+    79: (6000, 0, 120, 90, 120, None),      # 飓风长戟
+    83: (4800, 0, 0, 0, 0, None),           # 秘银锤
+    85: (5000, 0, 0, 0, 0, None),           # 漩涡
+    86: (4000, 0, 0, 0, 0, None),           # 炎阳纹章
+    106: (1500, 0, 0, 0, 0, None),
+    107: (0, 1500, 0, 0, 0, None),
+    108: (2500, 0, 0, 0, 0, None),
+    109: (0, 2500, 0, 0, 0, None),
+    117: (3000, 0, 0, 0, 0, None),          # 虚灵法杖D
+    124: (24000, 0, 30, 140, 90, None),     # A杖
+    125: (48000, 0, 50, 160, 110, None),    # 大A杖
+    128: (80000, 0, 0, 150, 0, None),       # 影刃
+    129: (6000, 0, 0, 0, 0, None),          # 大剑
+    137: (150000, 0, 0, 0, 0, None),        # 折跃匕首
+    161: (1200, 0, 20, 20, 20, None),       # 吸血鬼獠牙
+    164: (6000, 0, 0, 0, 0, None),          # 紫罗兰战刃
+    165: (1800, 0, 100, 0, 60, None),       # 海豹图腾
+    166: (2400, 0, 0, 30, 90, None),        # 仙灵饰品
+    183: (8000, 0, 0, 80, 80, None),        # 慧光
+    184: (30000, 0, 80, 120, 80, None),     # 虚灵之刃
+    180: (0, 0, 0, 0, 0, 1438000),          # 黯灭
+    189: (0, 0, 160, 280, 160, 1745000),    # 绝刃
+    75: (0, 0, 0, 150, 450, 1850000),       # 玲珑心
+    195: (0, 0, 150, 250, 200, 1795000),    # 希瓦的守护
+    120: (0, 0, 0, 0, 0, 1485000),          # 散魂剑
+    197: (0, 0, 0, 0, 0, 1275000),          # 斯嘉蒂之眼
+    198: (0, 0, 0, 0, 0, 2000000),          # 银月之晶
+    132: (2000000, 0, 0, 0, 0, None),       # 恶魔刀锋
+    200: (24000000, 0, 800, 800, 800, 10600000),  # 圣剑
+    30: (12000000, 0, 0, 0, 0, 1500000),    # 圣者遗物
+    67: (0, 0, 0, 0, 0, 1260000),           # 统御头盔
+    29: (0, 0, 200, 200, 200, 2026500),     # 机械之心残
+    160: (3000, 0, 80, 80, 80, None),       # 仙灵之心半
+    181: (0, 0, 500, 0, 0, 1400000),        # 恐鳌之心
+    182: (0, 0, 200, 200, 100, 1650000),    # 超凡缚灵锁
+    191: (0, 0, 150, 230, 120, 1500000),    # 邪恶镰刀
+    31: (0, 0, 110, 160, 230, 1450000),     # 暗影邪典
+    194: (0, 0, 0, 500, 0, 1800000),        # 超凡否决挂饰
+    201: (0, 0, 0, 0, 0, 9438000),          # 寂灭
+    202: (0, 0, 0, 600, 1500, 9850000),     # 七巧玲珑心
+    204: (0, 0, 0, 0, 0, 9485000),          # 辉耀
+    205: (0, 0, 700, 700, 700, 10026500),   # 机械之心半
+    216: (8000000, 0, 0, 0, 0, 1350000),    # 代达罗斯之殇
+    221: (0, 0, 180, 140, 180, 1680000),    # 破晓天戟
+    228: (0, 0, 0, 0, 600, 1850000),        # 血精石
+    229: (0, 0, 0, 0, 0, 1438000),          # 怪蛇之息
+    213: (0, 0, 166, 168, 166, 1489000),    # 克莱拉牧杖
+    230: (0, 0, 60, 280, 60, 1018800),      # 死灵书1
+    231: (0, 0, 110, 280, 110, 1318800),    # 死灵书2
+    232: (0, 0, 160, 280, 160, 1745000),    # 死灵书3
+    233: (0, 0, 200, 200, 200, 2026500),    # 神镜盾
+}
+
+# equipLoad 末尾的 4 条名字改写（22572262:60-63），影响名字段解析。
+WEAPON_NAME_REWRITE: dict[int, str] = {
+    75: "玲珑心:A800000:MD%60:SR0.6:SK337:SK399:MK0.1",
+    118: "传奇仙灵饰品:MP2400:C600:SR0.4:MD%15:SK327",
+    211: "永世法衣:D18:MD%30:MV0.2:MH2000000:A1200:SK383",
+    228: "血精石:MP15000:SD50:MV0.2:SR0.4:MD%50:SK394",
+}
+
+
+def apply_weapon_eset(state: State) -> None:
+    """复刻 ``Monster.equipLoad``（22572262_装备属性拓展.rb:4-63）。
+
+    Ruby 侧在 ``Monster.Load`` 末尾统一调用（1212556:898），对
+    ``$data_weapons`` 做一次性的数值/名字改写；本函数在第一个 GameActor
+    构造时对 ``state`` 应用一次（每个 State 只应用一次，与 Ruby 的全局
+    一次性语义一致）。GameActor 的 power1/2/3 读 `.atk/.pdef/.mdef`、
+    str/dex 读 `.str_plus/.dex_plus`，必须先于任何属性计算。
+    """
+    if getattr(state, "eset_applied", False):
+        return
+    weapons = state.data.get("weapons")
+    if not weapons:
+        return
+    for wid, (str_plus, dex_plus, atk, pdef, mdef, price) in WEAPON_ESET.items():
+        if not (0 <= wid < len(weapons)) or weapons[wid] is None:
+            continue
+        attrs = weapons[wid].attrs
+        attrs["str_plus"] = str_plus
+        attrs["dex_plus"] = dex_plus
+        attrs["atk"] = atk
+        attrs["pdef"] = pdef
+        attrs["mdef"] = mdef
+        if price is not None:
+            attrs["price"] = price
+    for wid, name in WEAPON_NAME_REWRITE.items():
+        if 0 <= wid < len(weapons) and weapons[wid] is not None:
+            weapons[wid].attrs["name"] = name
+    state.eset_applied = True  # type: ignore[attr-defined]  - 运行时标记
+
+
 class GameActor:
     """当前出战角色（或指定装备组合下）的派生属性计算器。
 
@@ -109,6 +222,8 @@ class GameActor:
 
     def __init__(self, state: State, equips: list | None = None) -> None:
         self.state = state
+        # Monster.equipLoad 的 eset 改写先于一切属性计算（见函数 docstring）
+        apply_weapon_eset(state)
         actor = state.actor()
         self._actor_obj = actor
         self.name = str(attr_of(actor, "name", "") or "")

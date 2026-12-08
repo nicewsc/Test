@@ -1,28 +1,32 @@
 """机制覆盖度的端到端差分测试（比 test_scan 更宽）。
 
 `test_scan.py` 只覆盖「第三章池 14 件 × 6 格单格替换」的 79 个组合。
-这个测试覆盖**更多怪 + 更多机制**：170 条样本，覆盖 eid 184~235 区间 48 只怪，
+这个测试覆盖**更多怪 + 更多机制**：174 条样本，覆盖 eid 184~235 区间 48 只怪，
 以及装备探针（85 闪电链 / 68 闪烁匕首 / 170 金箍棒 / 182 缚灵锁）。
 
 来源：
     fixtures/cover_save_gold.json   存档 map169 的 132 条（battle_ref --save）
     fixtures/cover_world_gold.json  快照 map148 的 42 条（battle_ref --world）
 
-## ⚠️ 这个测试目前允许「已知差异」
+## 覆盖史
 
-2026-12-08 补机制时，覆盖率从 39/170 提到 138/170，但引入了若干**静默算错**
-（不 raise、数值不对）的样本。已知差异分两类：
-
-1. 池内 5 条：多怪对 A（212×4）、倒影（234）—— 差 3~4 回合或几百到几千伤害
-2. 探针 21 条：85/68/182 等第四章装备 —— 根因是 GameActor 不处理 `eset` 表
-   （`Monster.Load` 末尾调 `equipLoad`，1212556:898，会改写这些武器的
-   str_plus/dex_plus/atk/pdef/mdef），角色属性与 Ruby 不同
-
-所以 `KNOWN_DIFF_MAX` 是**技术债上限**，不是目标值：
-
-* 已实现的样本必须与 Ruby 一致
-* 差异总数**不得超过**这个上限（出现新的会失败）
-* 每修好一条就要把上限调小，最终要降到 0
+* 2026-12-08 补机制：覆盖率 39/170 → 138/170，但引入 29 条静默差异
+  （多怪对 A、倒影、85/68/182 探针），当时用 KNOWN_DIFF_MAX=29 锁住。
+* 2026-12-08 晚逐条清零：
+  1. 多怪对 A / 倒影 5 条 → 根因是 battle_init 漏了「目标重置为最后一只怪」
+     （`@rtarget=@elist.size-1`，96098059:1139-1140），单怪战斗恰好无影响；
+  2. 85/68/182 探针 19 条 → 根因是 GameActor 不处理 eset 表
+     （`Monster.Load` 末尾调 `equipLoad`，1212556:898，改写这些武器的
+     str_plus/dex_plus/atk/pdef/mdef）——已在 game_actor.py 补
+     `apply_weapon_eset`，角色属性与 Ruby 逐字段一致；
+  3. player_end_debuff 对 Ruby case 里没有的 id（如 47）改为到期无操作。
+* 现在 174 条：ok=168、diff=0、skipped=6。skipped 全部是「Ruby 参考自己也
+  算不出来」或刻意保留的 raise：
+    · eid=220 技能名越界 ×2 —— Ruby 参考计算器同样抛 NoMethodError（gold 里
+      就是 error 行）；
+    · 回音击 40 ×2 —— 需要 `$game_map.events` 的运行时精灵计数，快照里没有；
+    · 怪物主动技能 60 ×2 —— 嗜血术的 zdvalue 配对有一个未解的微差，
+      按「宁可报错也不静默算错」保留 raise。
 
 跑法：
 
@@ -48,15 +52,9 @@ FIXTURES = os.path.join(HERE, "fixtures")
 SAVE = os.path.join(FIXTURES, "autosave3_easy.rxdata")
 WORLD = os.path.join(FIXTURES, "world_148.bin")
 
-# 技术债上限：2026-12-08 实测 29 条。只许减不许增。
-#
-# 分布（见 test_cover 输出的「差异样本」）：
-#   · 212×4、234×1   多怪对 A / 幻象，差 3~4 回合
-#   · 85/68/182 探针  根因是 GameActor 不处理 eset 表（第四章装备，第三章池用不到）
-#   · 其余            零星，多为 spcost 差 1
-#
-# 目标：18:00 之后逐条修到 0，每修一条把这个数字调小。
-KNOWN_DIFF_MAX = 29
+# 已知差异上限：2026-12-08 晚清零（rtarget 初始化 + game_actor 的 eset 表）。
+# 保留断言本身：以后任何改动若引入新的静默算错，这里会立刻红。
+KNOWN_DIFF_MAX = 0
 
 NUM_FIELDS = ("damage", "spcost", "turncount", "ea", "ed")
 
