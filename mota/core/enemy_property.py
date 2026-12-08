@@ -1289,6 +1289,27 @@ class EnemyProperty:
 
     # ------------------------------------------------------------------ 取数
 
+    def is_bkb(self, target: int, lk: bool = False) -> int:
+        """`5552905:2123`：选出一个非魔免单位（魔免的怪会被换掉）。"""
+        k = -1
+        if target < len(self.ehp) and self.ehp[target] > 0 \
+                and self.ebkb[target] > 0:
+            i = len(self.elist) - 1
+            while i >= 0:
+                if self.ehp[i] > 0 and (not lk or self.emohu[i] != 1):
+                    if self.ebkb[i] == 0:
+                        target = i
+                        break
+                    if self.ebkb[i] != 1 and k == -1:
+                        k = i
+                i -= 1
+        if lk and target < len(self.emohu) and self.emohu[target] == 1:
+            self.ebkb[len(self.elist) + 10] = 1
+            return len(self.elist) + 10
+        if target < len(self.ebkb) and self.ebkb[target] == 1 and k != -1:
+            return k
+        return target
+
     def have_skill(self, q: int, sid: int) -> bool:
         """`5552905_战斗流程定义.rb:2148`：`@eskill[q][sid] != nil`。
 
@@ -1871,11 +1892,53 @@ class EnemyProperty:
     def myactive(self) -> bool:
         return self.mturn >= 0
 
+    def rmcost(self, sp: float) -> int:
+        """`75381327:29-32`：技能蓝耗（switch274 时免费）。"""
+        if self._switch(274):
+            return 0
+        return int(sp * self.actor.skillminus * 1.000001)
+
     def my_skill(self, first: int = 1) -> Any:
-        """`75381327_主角技能.rb:33`：样本 @mfight[0]==0，直接走到 `return true`。"""
-        if self.mfight[self.mturn] > 0:
-            raise NotImplementedError("玩家主动技能未复刻：75381327:34-1847")
-        return True
+        """`75381327_主角技能.rb:33`：玩家主动技能。
+
+        已实现：28（风暴之拳）。其余技能命中即报错并带技能 id，
+        方便按覆盖率扫描的频次决定先补哪个（原文 1800 行，只能逐个来）。
+        """
+        sid = self.mfight[self.mturn]
+        if sid <= 0:
+            return True
+        self.checktarget()
+        if self.ehp[self.rtarget] <= 0 and self._est(312) is not True:
+            return True
+
+        value = self.mfightvalue[self.mturn]
+        if value == "":
+            # 无参数技能（51 大治愈术 / 371 圣光治愈 / 377 亡灵召唤 …）都还没做
+            raise NotImplementedError(
+                "玩家主动技能 %d（无参数）未复刻：75381327:40-1332" % sid)
+
+        a = str(value).split("-")
+        if sid == 28:                        # 1754-1764 风暴之拳
+            spc = self.rmcost(float(a[0]))
+            if self.spcost + spc > self.actor.sp:
+                return True
+            target = self.is_bkb(self.rtarget, True)
+            if target >= len(self.ebkb):
+                return True                  # is_bkb 返回的越界哨兵 -> 视为魔免
+            if self.ebkb[target] == 1:
+                return True
+            if self.ebkb[target] > 0:
+                return False
+            if self.mcanattack == 0:
+                self.mcanattack = 1          # 自我缴械
+            self.ehp[target] -= self.emagicdam(target, float(a[1]))
+            self.exuanyun(target, ruby_to_i(a[2]))
+            self.enemy_magic_counter(target)
+            self.spcost += spc
+            return True
+
+        raise NotImplementedError(
+            "玩家主动技能 %d 未复刻：75381327:34-1847" % sid)
 
     def player_first_active(self) -> None:
         """`37263335_技能效果处理.rb:1100`：第一回合的装备触发。
@@ -2029,6 +2092,28 @@ class EnemyProperty:
                     int(a[0]), 77, self.efightvalue[q][self.eturn[q]], q])
                 tail = int(a[1]) if len(a) > 1 and a[1] != "" else 0
                 self.afterevent.append([3, tail])
+        elif sid == 15:                       # 108-127 雷霆一击
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            a = fv.split("-")
+            if self._est(233) is not None:    # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(a[0])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * float(a[0]))
+                    if self._est(345) != 1 and self._est(362) != 1:
+                        self.oldecombo[q] -= float(a[2])
+                        self.espcomp[q] += float(a[2])
+                        self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+                        self.edebuff[q].append(
+                            [ruby_to_i(a[1]), self.efight[q][self.eturn[q]], fv, q, False])
+            else:
+                self.mdebuff.append(
+                    [ruby_to_i(a[1]), self.efight[q][self.eturn[q]], fv, q])
+                skilldmg += self.summon_injured(self.magicdam(q, float(a[0])))
+                self.check_sumalive()
+                self.oldmcombo -= float(a[2]) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
         elif sid == 10:                       # 69-82 风暴
             fv = str(self.efightvalue[q][self.eturn[q]])
             if self._est(233) is not None:    # 回音坚盾
@@ -2931,6 +3016,16 @@ class EnemyProperty:
             self.lsvar[i] = 0
         return d
 
+    def enemy_magic_counter(self, q: int) -> None:
+        """`37263335:1415`：怪物魔法反制（技能 81）。
+
+        只实现反制伤害；`mpurge`（净化玩家）依赖 `Actor#del_all_buff` 等，
+        命中时明确报错而不是静默跳过。
+        """
+        if self.have_skill(q, 81):
+            self._add_edamage(self.magicdam0(q, ruby_to_i(self.eskill[q][81])))
+            raise NotImplementedError("mpurge（敌方净化）未复刻：37263335:1505-1531")
+
     def player_counter_skill(self, q: int) -> float:
         """`75381327_主角技能.rb:1851`：玩家反击。
 
@@ -3391,6 +3486,46 @@ class EnemyProperty:
         """`5552905:1463`：怪物针对玩家本体的纯粹伤害。"""
         if self._est(398) is True and dam > 0:
             dam = min(dam, 0.01 * self.mmaxhp)
+        return dam
+
+    def emagicdam(self, q: int, dam: float) -> float:
+        """`5552905:1576`：玩家对怪物的实际魔法伤害。
+
+        与 `magicdam`（怪物打玩家）方向相反。主链照抄；稀有状态
+        （299 魔法虚弱 / 390 魔法护盾 / 360 / 108 / 护盾 @ehudun）命中即报错，
+        不静默跳过——它们都会削掉伤害，跳过会算出偏高值。
+        """
+        if self.ebkb[q] > 0:
+            return 0                                  # 魔免怪不吃魔法伤害
+        if self.mequip_has(134) \
+                and attr_of(self.enemy_data(q), "dex", 0) >= 998:   # 永恒之盘
+            dam *= 1.25
+        if self.mequip_has(151) or self.mequip_has(166):            # 蕙心兰质
+            if self.elevel[q] < 25:
+                dam *= 0.85
+        if self.mequip_has(67):                                     # 统御头盔
+            if self.ehp[q] <= 0.6 * self.emaxhp[q]:
+                dam *= 1.2
+        elif self.mequip_has(126):                                  # 铁意头盔
+            if self.ehp[q] <= 0.6 * self.emaxhp[q]:
+                dam *= 1.15
+        if self._v226(34) >= 1:                                     # 仿生之潮
+            if self._var(284) == 253 and self.elevel[q] > self.mlevel:
+                dam *= 1.1 + 0.06 * self._v226(34)
+        if self._est_q(299, q) is not None:
+            raise NotImplementedError("魔法虚弱（estatus299）未复刻：5552905:1594-1595")
+        enomagic = max(self.enomagic[q], 0)
+        dam = max(dam * enomagic * self.mskilldam - self.edecmagic[q], 0)
+        if self._switch(183):                                       # 星界上限
+            dam = min(dam, 100000)
+        if self.have_skill(q, 390):                                 # 魔法护盾
+            raise NotImplementedError("魔法护盾 390 未复刻：5552905:1603-1605")
+        if self._est(360) is not None:
+            raise NotImplementedError("estatus360 未复刻：5552905:1606-1617")
+        if self._est(108) is not None:
+            raise NotImplementedError("estatus108 未复刻：5552905:1618-1628")
+        if self.ehudun[q] > 0:
+            raise NotImplementedError("护盾 @ehudun 未复刻：5552905:1629-1636")
         return dam
 
     def magicdam(self, q: int, dam: float) -> float:
