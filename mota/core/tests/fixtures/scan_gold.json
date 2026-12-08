@@ -1,0 +1,1586 @@
+{
+ "_source": "battle_ref.rb --save AutoSave3-Easy.rxdata --req (79 组第三章池单格替换) --extra",
+ "_fixture": "autosave3_easy.rxdata",
+ "cases": [
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    8,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 3442,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    12,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 3430,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5019,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    15,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 3123,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5033,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    18,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 3147,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    21,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2303,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    22,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2591,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    42,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2656,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 5,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    57,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 3442,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    59,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2785,
+   "spcost": -1,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 5,
+   "ea": 5085,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    139,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2698,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 4,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    140,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2696,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5123,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    145,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2872,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 6,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    147,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2378,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 5,
+   "ea": 5155,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    8,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2005,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    12,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1998,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    15,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1838,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    18,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1856,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    21,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1289,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    22,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1588,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    42,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1768,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    57,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2005,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    59,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1824,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4945,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    139,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 2005,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    140,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1624,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4983,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    145,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1695,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    8,
+    145,
+    8,
+    8
+   ],
+   "damage": 1959,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    12,
+    145,
+    8,
+    8
+   ],
+   "damage": 1953,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    15,
+    145,
+    8,
+    8
+   ],
+   "damage": 1795,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4925,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    18,
+    145,
+    8,
+    8
+   ],
+   "damage": 1813,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    21,
+    145,
+    8,
+    8
+   ],
+   "damage": 1256,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    22,
+    145,
+    8,
+    8
+   ],
+   "damage": 1543,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    42,
+    145,
+    8,
+    8
+   ],
+   "damage": 1727,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    57,
+    145,
+    8,
+    8
+   ],
+   "damage": 1959,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    59,
+    145,
+    8,
+    8
+   ],
+   "damage": 1780,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4977,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    139,
+    145,
+    8,
+    8
+   ],
+   "damage": 1959,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    8,
+    8,
+    8
+   ],
+   "damage": 1873,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    12,
+    8,
+    8
+   ],
+   "damage": 1866,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5019,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    15,
+    8,
+    8
+   ],
+   "damage": 1726,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5033,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    18,
+    8,
+    8
+   ],
+   "damage": 1745,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    21,
+    8,
+    8
+   ],
+   "damage": 1183,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    22,
+    8,
+    8
+   ],
+   "damage": 1481,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    42,
+    8,
+    8
+   ],
+   "damage": -60,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    57,
+    8,
+    8
+   ],
+   "damage": 1873,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    59,
+    8,
+    8
+   ],
+   "damage": 1703,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5085,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    139,
+    8,
+    8
+   ],
+   "damage": 1873,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    140,
+    8,
+    8
+   ],
+   "damage": 1510,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5123,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": 1574,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    12
+   ],
+   "damage": 1568,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5019,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    15
+   ],
+   "damage": 1449,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5033,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    18
+   ],
+   "damage": 1465,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    21
+   ],
+   "damage": 987,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    22
+   ],
+   "damage": 1235,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    42
+   ],
+   "damage": 1400,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    57
+   ],
+   "damage": 1574,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    59
+   ],
+   "damage": 1429,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5085,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    139
+   ],
+   "damage": 1574,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    140
+   ],
+   "damage": 1258,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5123,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    145
+   ],
+   "damage": 1320,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    147
+   ],
+   "damage": 1234,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5155,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    8,
+    150
+   ],
+   "damage": -60,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    12,
+    8
+   ],
+   "damage": 1568,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5019,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    15,
+    8
+   ],
+   "damage": 1449,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5033,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    18,
+    8
+   ],
+   "damage": 1465,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    21,
+    8
+   ],
+   "damage": 987,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    22,
+    8
+   ],
+   "damage": 1235,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    42,
+    8
+   ],
+   "damage": 1400,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    57,
+    8
+   ],
+   "damage": 1574,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    59,
+    8
+   ],
+   "damage": 1429,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5085,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    139,
+    8
+   ],
+   "damage": 1574,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    140,
+    8
+   ],
+   "damage": 1258,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5123,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    145,
+    8
+   ],
+   "damage": 1320,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    147,
+    8
+   ],
+   "damage": 1234,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5155,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    145,
+    150,
+    8
+   ],
+   "damage": -60,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    147,
+    8,
+    8
+   ],
+   "damage": 1481,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5155,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    140,
+    150,
+    8,
+    8
+   ],
+   "damage": -60,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 5015,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    145,
+    145,
+    8,
+    8
+   ],
+   "damage": 1655,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    147,
+    145,
+    8,
+    8
+   ],
+   "damage": 1547,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": true,
+   "hprate": 100,
+   "turncount": 2,
+   "ea": 5047,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    147,
+    150,
+    145,
+    8,
+    8
+   ],
+   "damage": -36,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 4920,
+   "ed": 2700
+  },
+  {
+   "eid": 203,
+   "evid": 38,
+   "equips": [
+    150,
+    150,
+    140,
+    145,
+    8,
+    8
+   ],
+   "damage": -31,
+   "spcost": 0,
+   "nowin": 0,
+   "havedamage": false,
+   "hprate": 100,
+   "turncount": 1,
+   "ea": 4920,
+   "ed": 2700
+  }
+ ]
+}

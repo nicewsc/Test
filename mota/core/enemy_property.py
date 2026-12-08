@@ -100,7 +100,7 @@ FIRST_ACTIVE_EQUIPS: dict[int, str] = {
     67: "1336-1338",
     31: "1342-1344",
 }
-FIRST_ACTIVE_IMPLEMENTED = frozenset({150, 21})
+FIRST_ACTIVE_IMPLEMENTED = frozenset({150, 21, 139, 42})
 
 
 class ActorView:
@@ -377,6 +377,21 @@ class EnemyProperty:
 
     def _switch(self, index: int) -> bool:
         return self.state.switch(index)
+
+    def _var_elem(self, index: int, sub: int) -> Any:
+        """`$game_variables[index][sub]`（如 `$game_variables[181][42]`）。
+
+        181 在存档里是「装备开关表」，list 取元素；若整张表是整数（没初始化），
+        Ruby 的 `Integer#[]` 是取二进制位，这里照做。
+        """
+        value = self._var(index)
+        if isinstance(value, dict):
+            return value.get(sub)
+        if isinstance(value, (list, tuple)):
+            return value[sub] if 0 <= sub < len(value) else None
+        if isinstance(value, int) and not isinstance(value, bool):
+            return (value >> sub) & 1 if sub >= 0 else 0
+        return None
 
     def _v226(self, key: int) -> Any:
         """`$game_variables[226][key]`。226 在样本里是 0（Ruby Integer#[] 取二进制位）。"""
@@ -694,9 +709,18 @@ class EnemyProperty:
         self.oldecombo = list(self.ecombo)    # 96098059:374-377
 
         # ---------------------------------------------------------- 玩家装备被动
-        # 96098059:378-477。样本只用到 150（第一回合生效）和 21（第一回合），
-        # 这里把会改变属性的装备显式列出来，命中就报错。
-        for eid in (31, 25, 18, 75, 89, 172, 228, 152, 63, 51, 216, 131, 189,
+        # 96098059:378-477。已实现：31/25（崎岖法袍 -> devotion）、18（寒铁钢爪）；
+        # 其余会改属性的装备显式列出来，命中就报错。
+        if self.mequip_has(31) or self.mequip_has(25):
+            self.devotion = True            # 96098059:379-380 崎岖法袍
+        if self.mequip_has(18):             # 96098059:382-388 寒铁钢爪
+            for q in range(n):
+                if self.mlevel >= self.elevel[q] and self.elevel[q] < 12:
+                    self.enodamage[q] *= 1.4
+        if self.mequip_has(31) and self._switch(232):
+            raise NotImplementedError(
+                "暗影邪典（装备 31 + switch232）未复刻：96098059:405-412")
+        for eid in (75, 89, 172, 228, 152, 63, 51, 216, 131, 189,
                     222, 125, 124, 118, 229, 170, 166, 151, 197, 114, 165, 174):
             if self.mequip_has(eid):
                 raise NotImplementedError(
@@ -1396,7 +1420,7 @@ class EnemyProperty:
         if self._var(226) != 0:
             raise NotImplementedError(
                 "第一回合天赋（var226）未复刻：37263335:1345-1398")
-        if self.mequip_has(150):
+        if self.mequip_has(150):            # 37263335:1102-1114 妖精长枪
             self.mhitrate += 0.6
             if self.mequip_has(137) or self.mequip_has(115):
                 self.oldeshield[self.rtarget] -= 6
@@ -1407,6 +1431,20 @@ class EnemyProperty:
             dem = (1 - (1 - self.emiss[self.rtarget]) * 0.75) / self.emiss[self.rtarget]
             self.emiss[self.rtarget] *= dem
             self.mdebuff.append([4, 522, dem, self.rtarget, True])
+            self.eshield[self.rtarget] = self.actor.rshield(self.oldeshield[self.rtarget])
+        elif self.mequip_has(139):          # 37263335:1115-1118 魔童之爪（与 150 互斥）
+            self.mdebuff.append([3, 521, 24, 0, True])
+            self.mhitrate += 0.6
+        if self.mequip_has(42) and self._var_elem(181, 42) == -1:  # 37263335:1181-1193 勇气勋章
+            self.mdebuff.append([5 + 1, 3, 24, self.rtarget, True])
+            self.oldmshield -= 5
+            self.mshield = self.actor.rshield(self.oldmshield)
+            if self.mequip_has(137) or self.mequip_has(115):
+                self.oldeshield[self.rtarget] -= 6
+                self.oldeshieldcomp[self.rtarget] += 6
+            else:
+                self.oldeshield[self.rtarget] -= 5
+                self.oldeshieldcomp[self.rtarget] += 5
             self.eshield[self.rtarget] = self.actor.rshield(self.oldeshield[self.rtarget])
         if self.mequip_has(21):
             self.mdebuff.append([3 + 1, 1, 24, 0, True])
@@ -1705,11 +1743,11 @@ class EnemyProperty:
     def mcleardebuff(self) -> None:
         """`37263335_技能效果处理.rb:2`。
 
-        当前样本的 @mdebuff 只出现 id 1（相位鞋）和 522（妖精长枪）：
-        这两个在 mcleardebuff 的 case 里没有逐回合效果，只在持续时间归零时
-        调 `player_end_debuff`。id 77（恶念瞥视）的归零分支仍保留着
-        （`player_end_debuff` 的 `when 77`），但修复 Table 偏移后 227 的真实
-        技能是 `[6,75]`，77 已经不在样本里，属于暂时走不到的死分支。
+        当前样本的 @mdebuff 出现 id 1（相位鞋）、521（魔童之爪）、522（妖精长枪）：
+        这三在 mcleardebuff 的 case 里没有逐回合效果（521 是例外，见下），
+        只在持续时间归零时调 `player_end_debuff`。id 77（恶念瞥视）的归零
+        分支仍保留着（`player_end_debuff` 的 `when 77`），但修复 Table 偏移后
+        227 的真实技能是 `[6,75]`，77 已经不在样本里，属于暂时走不到的死分支。
         其它 id 的逐回合/归零效果没复刻，命中会 raise。
         """
         skilldmg = 0.0
@@ -1717,9 +1755,11 @@ class EnemyProperty:
             i[0] -= 1
             if i[0] >= 50 or i[0] < 0:
                 raise NotImplementedError("mdebuff 时长越界：37263335:6-9（%r）" % (i,))
-            if i[1] not in (1, 522, 77):
+            if i[1] not in (1, 521, 522, 77):
                 raise NotImplementedError(
                     "mdebuff 技能 %r 的逐回合效果未复刻：37263335:11-665" % (i[1],))
+            if i[1] == 521:                       # 37263335:794-795 魔童之爪
+                self.mhitrate -= 0.6
             if i[0] == 0:
                 self.player_end_debuff(i)
         if self.actor.get_buff_time(34) > 0:
@@ -1746,6 +1786,8 @@ class EnemyProperty:
         sid = i[1]
         if sid == 1:      # 相位鞋
             self.mmiss /= 0.76
+        elif sid == 521:  # 魔童之爪：Ruby 的 player_end_debuff 里没有 when 521，到期是 no-op
+            pass
         elif sid == 522:  # 妖精长枪
             self.mhitrate -= 0.6
             a = i[3]
