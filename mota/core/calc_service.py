@@ -1,0 +1,250 @@
+"""用 `mota/core/` 替代「第二个游戏实例 + CALC 脚本」的常驻计算服务。
+
+## 背景
+
+面板现在的数值计算链路是：
+
+    panel/gear_calc.py  →  calc_req.txt  →  【helper/calc/Game.exe + CALC 脚本】
+                                          →  calc_resp.txt   →  panel
+
+`CALC` 是注入进第二个游戏实例的 Ruby 脚本（`Data/Scripts.rxdata` 的 99990002），
+读 `dsh_world.bin` 快照、跑 `Enemy_property.new(eid, evid).got_damage`、写结果。
+代价是要养一个完整的游戏进程（隐藏窗口 + 绑 CPU 核 + 空闲优先级）。
+
+本模块用纯 Python 做同一件事：读写**完全相同的文件**（req/resp/heartbeat/pid），
+panel 侧只要把「启动 Game.exe」换成「启动本服务」，协议一个字都不用改。
+
+## 用法
+
+    python -m mota.core.calc_service            # 常驻（前台）
+    python -m mota.core.calc_service --once     # 处理一次请求就退出（测试用）
+
+环境变量与 CALC 对齐：
+
+    CALC_IO    IPC 目录（默认 DSH_IO_DIR 或游戏目录 helper/io）
+
+## 协议
+
+请求 `calc_req.txt`:
+
+    SEQ <序号>
+    <eid>|<装备id逗号列表>|<槽位数>|<事件id>[|<技能tag>][|<被动>][|<地图id>]
+
+响应 `calc_resp.txt`（每行一条，按请求顺序）:
+
+    <eid>|<事件id>|<装备组合>|<伤害>|<耗蓝>|<技能tag>
+
+心跳 `calc_heartbeat.txt`：每轮写一个时间戳。
+
+## 当前支持范围
+
+- 装备组合 + 槽位数 + 事件 id                    全支持
+- 技能 tag  空 / `n`                             支持
+- 技能 tag  `s<id>` / `k<槽>_<id>` / `c<12值>`    暂不支持（原样回显，结果记 -1）
+- 被动 0/1（开关 69/206）                        暂不支持（同上）
+- 地图 id                                       暂不支持（用快照自带的地图）
+
+不支持的组合写 `-1`（CALC 对异常也是这么处理），panel 会记黑名单，不会算错。
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+from .enemy_property import EnemyProperty
+from .game_actor import GameActor
+from .optimizer import actor_view
+from .state import DEFAULT_GAME_DIR, State
+
+__all__ = ["serve", "process_request", "parse_line", "IO_DEFAULT"]
+
+IO_DEFAULT = os.environ.get("DSH_IO_DIR") or os.path.join(
+    DEFAULT_GAME_DIR, "helper", "io")
+
+REQ = "calc_req.txt"
+RESP = "calc_resp.txt"
+BEAT = "calc_heartbeat.txt"
+WORLD = "dsh_world.bin"
+LOG = "core_calc_log.txt"
+
+
+def _io(path_or_dir: str | None = None) -> str:
+    return path_or_dir or os.environ.get("CALC_IO") or IO_DEFAULT
+
+
+def _log(io_dir: str, text: str) -> None:
+    try:
+        with open(os.path.join(io_dir, LOG), "a", encoding="utf-8") as f:
+            f.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), text))
+    except OSError:
+        pass
+
+
+# --------------------------------------------------------------------- 协议
+
+
+def parse_line(line: str) -> dict | None:
+    """解析一行请求；格式不对返回 None。"""
+    parts = line.rstrip("\r\n").split("|")
+    if len(parts) < 4:
+        return None
+    try:
+        eid = int(parts[0])
+        equips = [int(x) for x in parts[1].split(",") if x.strip() != ""]
+        slots = int(parts[2])
+        evid = int(parts[3])
+    except (TypeError, ValueError):
+        return None
+    return {
+        "eid": eid,
+        "equips": equips,
+        "slots": slots if slots > 0 else 6,
+        "evid": evid,
+        "tag": parts[4] if len(parts) > 4 else "",
+        "passive": parts[5] if len(parts) > 5 else "",
+        "map_id": parts[6] if len(parts) > 6 else "",
+    }
+
+
+def process_request(state: State, line: str) -> str:
+    """算一行请求，返回响应行（不支持的组合记 -1）。"""
+    req = parse_line(line)
+    if req is None:
+        return ""
+
+    eid = req["eid"]
+    equip_text = ",".join(str(x) for x in req["equips"])
+    tag = req["tag"]
+
+    def reply(damage, spcost):
+        # 与 CALC 的响应列一致：eid|evid|装备|伤害|耗蓝|tag
+        return "%d|%d|%s|%s|%s|%s" % (eid, req["evid"], equip_text,
+                                       damage, spcost, tag)
+
+    # 暂不支持：技能 tag（除空 / n）、被动切换、跨地图
+    if tag not in ("", "n"):
+        return reply(-1, -1)
+    # passive：空 / "0" 表示沿用当前（支持）；"1" 要求切换开关 69/206（未实现）
+    if req["passive"] not in ("", "0"):
+        return reply(-1, -1)
+    if req["map_id"] not in ("", str(state.map_id)):
+        return reply(-1, -1)
+
+    try:
+        equips = (req["equips"] + [0] * req["slots"])[: req["slots"]]
+        actor = GameActor(state, equips=equips)
+        prop = EnemyProperty(state, eid, req["evid"], battlesw=True,
+                             actor=actor_view(actor))
+        prop.cal_enemy()
+        return reply(prop.got_damage(), prop.got_spcost())
+    except NotImplementedError:
+        # 未实现的机制（如回音击）：CALC 对异常也是记 -1
+        return reply(-1, -1)
+    except Exception as exc:                                    # noqa: BLE001
+        _log(os.path.dirname(line) or ".", "BUG eid=%d: %r" % (eid, exc))
+        return reply(-1, -1)
+
+
+# --------------------------------------------------------------------- 主循环
+
+
+def _read_request(io_dir: str) -> tuple[str, list[str]] | None:
+    path = os.path.join(io_dir, REQ)
+    try:
+        with open(path, encoding="ascii", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    if not lines:
+        return None
+    seq = lines[0]
+    if not seq.startswith("SEQ"):
+        return None
+    return seq, [ln for ln in lines[1:] if ln.strip()]
+
+
+def serve(io_dir: str | None = None, once: bool = False,
+          poll: float = 0.05) -> int:
+    """常驻循环：监听 req → 算 → 写 resp + 心跳。"""
+    io_dir = _io(io_dir)
+    world_path = os.path.join(io_dir, WORLD)
+    resp_path = os.path.join(io_dir, RESP)
+    beat_path = os.path.join(io_dir, BEAT)
+
+    state: State | None = None
+    world_mtime = None
+    last_seq = None
+    _log(io_dir, "core calc service start（io=%s）" % io_dir)
+
+    while True:
+        req = _read_request(io_dir)
+        if req is None:
+            if once:
+                return 0
+            time.sleep(poll)
+            continue
+        seq, lines = req
+        if seq == last_seq:
+            if once:
+                return 0
+            time.sleep(poll)
+            continue
+
+        # 快照变了才重载（加载一次 600ms，不能每轮都读）
+        try:
+            mtime = os.path.getmtime(world_path)
+        except OSError:
+            mtime = None
+        if state is None or mtime != world_mtime:
+            try:
+                state = State.from_world(world_path)
+                world_mtime = mtime
+            except Exception as exc:                            # noqa: BLE001
+                _log(io_dir, "快照加载失败：%r" % (exc,))
+                if once:
+                    return 1
+                time.sleep(poll)
+                continue
+
+        out = []
+        for line in lines:
+            row = process_request(state, line)
+            if row:
+                out.append(row)
+
+        try:
+            with open(resp_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(out) + ("\n" if out else ""))
+        except OSError as exc:
+            _log(io_dir, "写响应失败：%r" % (exc,))
+        try:
+            with open(beat_path, "w", encoding="ascii") as f:
+                f.write("%.0f\n" % time.time())
+        except OSError:
+            pass
+
+        last_seq = seq
+        if once:
+            return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="mota.core.calc_service",
+        description="用 Python 战斗核心替代 CALC（第二个游戏实例）的常驻计算服务",
+    )
+    parser.add_argument("--io", help="IPC 目录（默认 CALC_IO / DSH_IO_DIR）")
+    parser.add_argument("--once", action="store_true",
+                        help="处理一次请求就退出（测试用）")
+    parser.add_argument("--poll", type=float, default=0.05, help="轮询间隔（秒）")
+    args = parser.parse_args(argv)
+    try:
+        return serve(args.io, once=args.once, poll=args.poll)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
