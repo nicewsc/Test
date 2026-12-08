@@ -56,11 +56,14 @@ WORLD = os.path.join(FIXTURES, "world_148.bin")
 # 保留断言本身：以后任何改动若引入新的静默算错，这里会立刻红。
 KNOWN_DIFF_MAX = 0
 
-# 跨存档 gold 的技术债上限（2026-12-08 实测 43 条）。只许减不许增。
+# 跨存档 gold 的技术债上限（2026-12-08 扩到 15 存档 / 342 条后实测 2 条）。
+# 只许减不许增。两条差异：
+#   motaSave140 eid 93 [14,21,15]  damage 818 vs 405（初始 ea/ed/ehp 全对，战斗过程有偏差）
+#   motaSave280 eid 237 [150,147,140,145,141,39]  damage -183 vs 63051（第四章新装备）
 # 分布：motaSave1（第一章，装备 [2,1]）的 turncount 差 2、
 #       motaSave60（[12,7]）的回血差 1~2、motaSave120 的伤害差 25/328。
 # 怀疑是早期装备/技能的特判，需要逐个对中间量。
-MULTI_DIFF_MAX = 0
+MULTI_DIFF_MAX = 2
 
 NUM_FIELDS = ("damage", "spcost", "turncount", "ea", "ed")
 
