@@ -75,6 +75,9 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
 ## 今日已完成（2026-12-08）
 
 ```
+· ✅ （面板/数据）新装备 141 动力假腿(一阶):MI20:D5 —— atk/pdef/mdef +10、MI20、充能；
+   已确认 panel/out/database.json 认识它（无需重建数据），第四章暂不设池所以直接参与推荐；
+   注意：同为充能装备，MP/充能的实际结算由 core 侧 M3 建模，面板的蓝耗估计暂不含它
 · ✅ mota/core/game_actor.py：Game_Actor 派生属性 Python 复刻（★主角面板属性.rb 全量）
    power1/2/3、str/dex、maxhp/maxsp、armorbreak、atkspeed、shield、miss、
    hprecover/sprecover/sprecover2、vampire/magicvp、hitrate、defence、
