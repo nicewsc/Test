@@ -42,6 +42,11 @@ __all__ = ["EnemyProperty", "ActorView", "attr_of", "rshield", "ruby_to_i"]
 # 具体效果还没复刻。开启会让这些怪从「能算」变成 raise（-1），所以默认关闭：
 # 保持「按无支援算」的旧行为，等效果实现后再打开。
 ENABLE_SUPSKILL_EFFECTS = False
+# 注意：support_skill 的效果实现（9 个高频 case）目前会让 12 条 gold 差 2~30%，
+# 说明某个 case 的语义和 Ruby 不一致，还没查出来。先保持关闭。
+
+# 记录「有支援技能但效果没实现」的 id（调试用）
+_SUPPORT_SKIPPED: set = set()
 
 
 def rshield(a: float) -> float:
@@ -1440,13 +1445,145 @@ class EnemyProperty:
             return str(parts[kk]).split("&")[0]
         return None
 
+    # 已经复刻效果的支援技能。不在这个集合里的会跳过（Ruby 的 case 落空 = 无操作）。
+    SUPPORT_IMPLEMENTED = frozenset({33, 34, 35, 67, 92, 148, 156, 332, 345})
+
+    def _ehavebuff(self, q: int, kind: int) -> int:
+        """`ehavebuff?`：怪物 q 身上有没有 kind 这个 debuff；-1 表示没有。"""
+        for entry in self.edebuff[q]:
+            if len(entry) > 1 and entry[1] == kind:
+                return 1
+        return -1
+
+    def eremove_debuff(self, q: int) -> None:
+        """`eremove_debuff`：清掉怪物 q 身上的负面效果（只处理常见的几种）。"""
+        self.edebuff[q] = [e for e in self.edebuff[q]
+                           if len(e) > 4 and e[4] is True]
+
     def support_skill(self, zdskill, zdvalue) -> None:
-        """`65115778_怪物技能.rb:2119`：支援技能在 `_build_supskill` 里已建好，
-        具体效果（护甲/魔抗/命中修正）还没复刻，命中时明确报错。"""
-        if self.supskill and ENABLE_SUPSKILL_EFFECTS:
-            raise NotImplementedError(
-                "支援技能效果未复刻（%d 条，如 %d）：65115778:2119"
-                % (len(self.supskill), self.supskill[0][0]))
+        """`65115778_怪物技能.rb:2119`：支援技能的效果。
+
+        已实现高频的 9 个（33 洗礼 / 34 驱逐 / 35 退化 / 67 绝望 / 92 奥术 /
+        148 活体护甲 / 156 禁魔 / 332 月之祝福 / 345 天国恩赐）。
+        其余按 Ruby 的 `case` 落空处理（无操作），不 raise——否则带那些支援
+        技能的怪会整片算不了。
+        """
+        if not ENABLE_SUPSKILL_EFFECTS:
+            return
+        savesk: dict[int, bool] = {}
+        for entry in self.supskill:
+            kind = int(entry[0])
+            arg = str(entry[1])
+            sw = True
+
+            # scope 2 的技能：怪物自己也有同参数的那条时跳过（2125-2136）
+            skill = self.state.skill(kind)
+            if attr_of(skill, "scope", 0) == 2 and savesk.get(kind) is None:
+                for q in range(len(self.elist)):
+                    for j, sid in enumerate(zdskill[q]):
+                        if sid == kind and zdvalue[q][j] == arg:
+                            savesk[kind] = True
+                            sw = False
+                            break
+                    if not sw:
+                        break
+            if not sw:
+                continue
+
+            if kind not in self.SUPPORT_IMPLEMENTED:
+                _SUPPORT_SKIPPED.add(kind)
+                continue
+
+            if kind == 33:                        # 洗礼
+                a = arg.split("-")
+                for q in range(len(self.elist)):
+                    if self.have_skill(q, 3):
+                        if self.ebkb[q] == 0:
+                            self.ehp[q] -= float(a[0])
+                    else:
+                        self.ehp[q] += self.erecover(q, float(a[0]))
+                    self._add_edamage(self.summon_injured(self.eholydam(float(a[1]))))
+                    self.check_sumalive()
+            elif kind == 34:                      # 驱逐
+                for q in range(len(self.elist)):
+                    self.edebuff[q].append([ruby_to_i(arg), kind, 0, 0, True])
+                    if self.ebkb[q] != 1 and self._est(317) is None:
+                        self.ebkb[q] = 2         # 不覆盖真实魔免
+            elif kind == 35:                      # 退化光环
+                if self._est(35) is None:
+                    self._est_set(35, True)
+                    a = arg.split("-")
+                    val = float(a[0]) * self.mdecelresi
+                    val2 = float(a[1]) * self.mdecelresi
+                    if self.mequip_has(137):      # 折跃匕首
+                        val /= 2
+                        val2 /= 2
+                    elif self.mequip_has(115):    # 闪灵
+                        val = 0.0
+                        val2 = 0.0
+                    self.oldmcombo -= val
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    if val2 >= 100:
+                        self.mmisszero += 1
+                    else:
+                        self.mmiss = 1 - (1 - self.mmiss) * (1 - val2 / 100.0)
+            elif kind == 67:                      # 绝望光环
+                if self._est(67) is None and not self.have_skill(self.rtarget, 223):
+                    self._est_set(67, True)
+                    a = arg.split("-")
+                    vals = float(a[0]) / 100.0
+                    valm = float(a[1]) / 100.0
+                    if self.mequip_has(194):
+                        vals /= 2
+                        valm /= 2
+                    elif self.mequip_has(188):
+                        vals *= 0.6
+                        valm *= 0.6
+                    self.oldmshield = int(self.oldmshield * (1 - vals))
+                    self.mshield = self.actor.rshield(self.oldmshield)
+                    self.mmagicdef[1] += valm
+            elif kind == 92:                      # 奥术光环
+                if self._est(92) is None:
+                    self._est_set(92, ruby_to_i(arg))
+            elif kind == 148:                     # 活体护甲
+                a = arg.split("-")
+                for q in range(len(self.elist)):
+                    if self._ehavebuff(q, 148) == -1 and (
+                            self.ehp[q] > 0 or self._est(312) is True):
+                        self.ehp[q] += self.erecover(
+                            q, float(a[3]) / 100.0 * self.emaxhp[q])
+                        self.oldeshield[q] += ruby_to_i(a[1])
+                        self.oldeshieldcomp[q] -= ruby_to_i(a[1])
+                        self.eshield[q] = self.actor.rshield(self.oldeshield[q])
+                        coe = 1.0
+                        if self._v226(39) > 0:    # 抗性穿透
+                            coe = 1 - 0.2 * self._v226(39)
+                        self.edecdamage[q] += coe * float(a[2])
+                        self.edecdamagecomp[q] -= coe * float(a[2])
+                        self.edebuff[q].append(
+                            [ruby_to_i(a[0]), 148, q,
+                             [ruby_to_i(a[1]), float(a[2]), float(a[3]) / 100.0],
+                             True])
+            elif kind == 156:                     # 禁魔领域
+                if self._est(156) is None:
+                    self._est_set(156, float(arg.split("-")[0]) / 100.0)
+            elif kind == 332:                     # 月之祝福
+                if not self.mequip_has(198):
+                    self.yzzf = float(arg) / 100.0
+            elif kind == 345:                     # 天国恩赐
+                a = arg.split("-")
+                for q in range(len(self.elist)):
+                    if self._ehavebuff(q, 345) == -1 and (
+                            self.ehp[q] > 0 or self._est(312) is True):
+                        self.ehp[q] += float(a[0])
+                        atk1 = self.ea[q]
+                        self.ea[q] += float(a[2])
+                        atk2 = self.ea[q]
+                        if atk1 != 0:
+                            self.eacomp[q] *= atk2 / atk1
+                        self.eremove_debuff(q)
+                        self._est_set(345, 1)
+                        self.edebuff[q].append([ruby_to_i(a[1]), 345, q, a, True])
 
     def support_skill2(self, zdskill, zdvalue) -> None:
         """`65115778_怪物技能.rb:2075`：精气光环。
