@@ -990,8 +990,14 @@ until argv.empty?
   when '--attrs'   then attrs_mode = true
   when '--actor-attrs' then actor_attrs_mode = true
   when '--trace'
-    t = argv.shift.to_s
-    (trace_attrs ||= []) << (t.start_with?('@') ? t : "@#{t}")
+    # 支持两种写法：
+    #   --trace @ea --trace @ed      （多次传参；PowerShell 有时会把 @ 开头的参数吞掉）
+    #   --trace ea,ed                （逗号分隔，推荐在 PowerShell 下用）
+    argv.shift.to_s.split(',').each do |t|
+      t = t.strip
+      next if t.empty?
+      (trace_attrs ||= []) << (t.start_with?('@') ? t : "@#{t}")
+    end
   when '--map'     then map_override = argv.shift.to_i
   when '--var'
     spec = argv.shift.to_s
