@@ -1254,7 +1254,13 @@ class EnemyProperty:
                             self.elist.append(int(b[0]))
                             self.evlist.append(self._evlist_at(q + 1))
                 elif sid == 49:                       # 85-88 行 倒影
-                    self.emirror.append("100-100-100-100-100")
+                    # Ruby 是 `@emirror[@elist.size] = "100-100-100-100-100"`（先按
+                    # 当前长度赋值再 push）。用 append 会写到 index 0，把本体 237
+                    # 误判成幻象（导致它的技能表 efight 被整段跳过）。
+                    idx = len(self.elist)
+                    while len(self.emirror) <= idx:
+                        self.emirror.append(None)
+                    self.emirror[idx] = "100-100-100-100-100"
                     self.elist.append(144)
                     self.evlist.append(self._evlist_at(q))
                 elif sid == 41:                       # 77-84 行 惑幻

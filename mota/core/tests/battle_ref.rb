@@ -755,7 +755,7 @@ module BattleRef
       if ENV['DSH_LOOP_TRACE']
         _lt = TracePoint.new(:call, :return) do |t|
           next unless t.defined_class == Enemy_property
-          next unless %i[mturn_damage mcleardebuff player_first_active mtd_extra mrecover mrecover2 battle_init].include?(t.method_id)
+          next unless %i[mturn_damage mcleardebuff player_first_active mtd_extra mrecover mrecover2 battle_init normal_battle_eattack enemy_skill].include?(t.method_id)
           if t.event == :call
             $stderr.puts "[#{t.method_id}] mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
                          "mdebuff=#{t.self.instance_variable_get(:@mdebuff).inspect} " \
@@ -772,6 +772,8 @@ module BattleRef
                          "eskill=#{t.self.instance_variable_get(:@eskill)&.first.inspect} " \
                          "md=#{t.self.instance_variable_get(:@md).inspect} " \
                          "mvampire=#{t.self.instance_variable_get(:@mvampire).inspect} " \
+                         "eturn=#{t.self.instance_variable_get(:@eturn).inspect} " \
+                         "efight=#{t.self.instance_variable_get(:@efight).inspect} " \
                          "mshield=#{t.self.instance_variable_get(:@mshield).inspect} " \
                          "mphysicaldef=#{t.self.instance_variable_get(:@mphysicaldef).inspect} " \
                          "v163=#{$game_variables[163].inspect} " \
