@@ -2718,6 +2718,63 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 89:                       # 65115778:1279-1299 冰封禁制
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            first = int(a[0]) if a else 0
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 \
+                        and self._est(362) != 1:
+                    self.ejiaoxie(q, first)
+                    self.emisszero[q] += 1
+                    self.edebuff[q].append(
+                        [first, self.efight[q][self.eturn[q]],
+                         self.efightvalue[q][self.eturn[q]], q, False])
+            else:
+                self.mdebuff.append([first, self.efight[q][self.eturn[q]],
+                                     self.efightvalue[q][self.eturn[q]], q])
+                self.mjiaoxie(first)
+                self.mmisszero += 1
+        elif sid == 90:                       # 65115778:1302-1306 极寒之触
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            self.mdebuff.append([int(a[0]) if a else 0,
+                                 self.efight[q][self.eturn[q]],
+                                 self.efightvalue[q][self.eturn[q]], q])
+        elif sid == 88:                       # 65115778:1229-1268 冰霜新星
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+
+            def _part(idx, default="0"):
+                return a[idx] if idx < len(a) else default
+
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(_part(1))
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * float(_part(1)))
+                    if self._est(345) != 1 and self._est(362) != 1:
+                        self.oldecombo[q] -= int(_part(2))
+                        self.espcomp[q] += int(_part(2))
+                        self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+                        if self.emiss[q] != 0:
+                            dem = (1 - (1 - self.emiss[q])
+                                   * (1 - float(_part(3)) / 100.0)) / self.emiss[q]
+                            self.emiss[q] *= dem
+                            self.edebuff[q].append(
+                                [int(_part(0)), self.efight[q][self.eturn[q]],
+                                 self.efightvalue[q][self.eturn[q]], dem, False])
+            else:
+                self.mdebuff.append([int(_part(0)), self.efight[q][self.eturn[q]],
+                                     self.efightvalue[q][self.eturn[q]], q])
+                self.oldmcombo -= int(_part(2)) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                skilldmg += self.summon_injured(self.magicdam(q, float(_part(1))))
+                self.check_sumalive()
+                if int(_part(3)) * self.mdecelresi >= 100:
+                    self.mmisszero += 1
+                else:
+                    self.mmiss = 1 - (1 - self.mmiss) * (
+                        1 - float(_part(3)) * self.mdecelresi / 100.0)
         elif sid == 80:                       # 499-504 伪无敌斩（蓄力）
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             self.edebuff[q].append([int(a[0]) + 1, self.efight[q][self.eturn[q]],
