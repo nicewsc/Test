@@ -1,0 +1,75 @@
+{
+ "_source": "mota/core/tests/battle_ref.rb --attrs（Ruby 侧 Enemy_property#battle_init，battlesw=false）",
+ "_snapshot": "world_148.bin（sha256 435b747644062ec9…，42,207 字节，map 148）",
+ "_actor_source": "battle_ref.rb --actor-attrs --equips 150,147,140,145,22,21（战斗上下文，含 armorbreak=7）",
+ "_note": "静态属性里只有 armorbreak 参与（eshield = rshield(eva - armorbreak)）；其余 actor 字段是为了完整性一起记下来的真实值",
+ "actor": {
+  "name": "提拉米苏",
+  "level": 14,
+  "hp": 36425,
+  "sp": 26,
+  "maxhp": 56000,
+  "maxsp": 240,
+  "str": 2518,
+  "dex": 1862,
+  "agi": 999,
+  "int": 0,
+  "armorbreak": 7,
+  "atkspeed": 270,
+  "hprecover": 63.599999999999994,
+  "sprecover": 0.1,
+  "vampire": 0,
+  "magicvp": 0,
+  "shield": 20.0,
+  "hitrate": 1,
+  "miss": 0.34209999999999996,
+  "defence": 0,
+  "magicdef": [300.0, 0.75],
+  "skilldam": 1,
+  "sprecover2": 0,
+  "equip_id": [150, 147, 140, 145, 22, 21],
+  "skills": [229, 226, 227],
+  "states": []
+ },
+ "cases": [
+  {
+   "eid": 225,
+   "evid": 57,
+   "expect": {
+    "ea": 6200,
+    "ed": 4800,
+    "emaxhp": 38000,
+    "ecombo": 1.224744871391589,
+    "eshield": 0.6024096385542169,
+    "enomagic": 0.65,
+    "emiss": 1
+   }
+  },
+  {
+   "eid": 226,
+   "evid": 59,
+   "expect": {
+    "ea": 6600,
+    "ed": 5500,
+    "emaxhp": 21000,
+    "ecombo": 2.121320343559643,
+    "eshield": 0.5263157894736843,
+    "enomagic": 1.0,
+    "emiss": 1
+   }
+  },
+  {
+   "eid": 227,
+   "evid": 24,
+   "expect": {
+    "ea": 7200,
+    "ed": 5200,
+    "emaxhp": 32000,
+    "ecombo": 1.9493588689617927,
+    "eshield": 0.704225352112676,
+    "enomagic": 1.0,
+    "emiss": 1
+   }
+  }
+ ]
+}

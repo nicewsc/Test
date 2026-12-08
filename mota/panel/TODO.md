@@ -47,11 +47,55 @@ M1  ✅ marshal_reader.py（2026-12-08）
     环境坑：本机 ruby 子进程只能写仓库内路径（系统 Temp 报 EACCES），
             测试临时目录改用仓库内 .tmp/（已在 .gitignore）
 
-M2  ⬜ 双向伤害 + 蓝耗
+M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
+    ✅ battle_ref.rb：纯 Ruby 命令行参考计算器（695 行）
+       加载游戏脚本 + dsh_world.bin → Enemy_property，不需要 Game.exe / 游戏窗口
+       --repeat 3 实测三遍一致（确认无随机数）
+       CALC 源码与 helper/calc 里那份逐字节一致（25,617 字节）
+    ✅ mota/core/state.py：State 容器
+       from_world(dsh_world.bin) / from_save(Save/*.rxdata) 两个入口
+       静态数据表从 Data/*.rxdata 读；地图事件从 MapNNN.rxdata 读
+    ✅ 怪物属性覆盖表 mota/core/data/enemy_overrides.json（756 条 set + 72 条改名，55KB）
+       来源 1212556_怪物属性拓展.rb 的 Monster.Load：
+         set(id, hp, atk, pdef, agi, armor, gold, exp) 整表覆盖 $data_enemies
+       例：eid 225 在 Data/Enemies.rxdata 里 atk=0，set() 覆盖成 6200
+       没有这张表，所有怪物属性都会错一个量级
+       提取器 mota/core/tools/extract_enemy_overrides.py（可重复跑）
+    ✅ State.enemy_skills：从 element_ranks 重建 $enemies_skills（have_skill 全靠它）
+       225 → [24,42,60,61]、226 → [31,36]、227 → [6,75]、203 → [72]
+    ✅ Python EnemyProperty 静态属性第一片对齐（eid 225 / 226）
+       ea / ed / emaxhp / ecombo / eshield / enomagic / emiss 七个字段与 battle_ref --attrs 完全一致
+       公式：ecombo = sqrt(agi)/10（原脚本 376/951 行）
+             eshield = rshield(eva - armorbreak)（原脚本 236-237 行）
+             rshield(a) = 1 - (a*0.06)/(1+0.06a)（★主角面板属性:1914）
+       仍缺：armorbreak 等角色派生属性目前靠外部传入（待确认真实值）
+    ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
+       而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
+       calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148
+       → 要交叉验证，需要「与 gold 同一时刻」的快照（旧快照已被覆盖，没备份）
+    ✅ 顺带修 calc_server2 的 reload bug：主循环先更新 last_world 再 load_world，
+       后者 CRC 不匹配会 return false → 一次抖动就永久停在旧世界
+       （日志里留着 WORLD CRC MISMATCH 为证）
+       已重建计算副本：539,731 字节 / CALC 26,548 / entries=185，备份 calc-Scripts-20261208-105713.rxdata
+       注意：无主游戏时 RGSS 的 Graphics.update 会阻塞，计算副本只在游戏运行时跑帧
 M3  ⬜ 充能与回复
 M4  ⬜ 单怪最优
 M5  ⬜ CLI
 ```
+
+### M2 的复刻次序（按这个逐段对齐）
+
+```
+1 静态属性   battle_init 后：@ea/@ed/@ehp/@emaxhp/@emiss/@edex/@eshield/@enomagic...
+             起点在 ★战斗属性初始化.rb:182-221（$data_enemies 的基础值），
+             之后是几百个 if @mequip.include?(N) / have_skill(q,N) 特判
+2 单回合伤害 mturn_damage / mrealdam / emagicdam
+3 怪物打你   @edamage 的累加与 edamage= 的结算
+4 回合循环   cal_enemy 的 while，产出 got_damage / got_spcost / have_damage
+```
+
+注意：`ea` 不是 `Data/Enemies` 的 `atk`（eid 225 的 atk=0，但 ea=6200）——
+怪物攻防是「基础值 + 怪物技能 + 装备 + 光环」叠出来的，不能跳步。
 
 ### M1 挖到的、M2 要用的东西
 

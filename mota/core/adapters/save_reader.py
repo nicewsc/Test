@@ -241,6 +241,8 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
         nonlocal party
         party = _find_object(sections, "Game_Party")
         if party is not None:
+            # 原始对象也留给调用方（State 需要 $game_party 本体，而不只是拆开的字段）
+            result["_raw_party"] = party
             result["gold"] = _attr(party, "gold")
             result["steps"] = _attr(party, "steps")
             result["items"] = _as_pairs(_attr(party, "items"))
@@ -255,6 +257,10 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
 
     def step_actor() -> None:
         nonlocal actor
+        # 原始 Game_Actors 留一份：State 要用它模拟 `$game_actors[idx]` 的取值
+        actors_obj = _find_object(sections, "Game_Actors")
+        if actors_obj is not None:
+            result["_raw_actors"] = actors_obj
         if party is not None:
             party_actors = _attr(party, "actors")
             if isinstance(party_actors, (list, tuple)):
@@ -262,8 +268,7 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
                     (a for a in party_actors if isinstance(a, RubyObject)), None
                 )
         if actor is None:
-            actors = _find_object(sections, "Game_Actors")
-            data = _attr(actors, "data") if actors is not None else None
+            data = _attr(actors_obj, "data") if actors_obj is not None else None
             if isinstance(data, (list, tuple)):
                 actor = next(
                     (a for a in data if isinstance(a, RubyObject)), None
