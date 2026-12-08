@@ -62,6 +62,20 @@ def rshield(a: float) -> float:
     return 1 + (-a * 0.06)
 
 
+def sv(text: Any, index: int = 0) -> str:
+    """`text.split("-")[index]`，越界返回 ""（对应 Ruby 对 nil 调 to_i 给 0）。
+
+    Ruby 里 `"2".split("-")[1].to_i` 是 0，Python 直接下标会 IndexError。
+    """
+    parts = str(text).split("-")
+    return parts[index] if 0 <= index < len(parts) else ""
+
+
+def svi(text: Any, index: int = 0) -> int:
+    """`sv` 的整数版。"""
+    return ruby_to_i(sv(text, index))
+
+
 def ruby_to_i(value: Any) -> int:
     """模拟 Ruby 的 `String#to_i`：宽容解析，取前导整数，失败给 0。
 
@@ -1586,12 +1600,14 @@ class EnemyProperty:
                         self.edebuff[q].append([ruby_to_i(a[1]), 345, q, a, True])
 
     def support_skill2(self, zdskill, zdvalue) -> None:
-        """`65115778_怪物技能.rb:2075`：精气光环。
-        支援列表已建好，效果未复刻，命中时明确报错。"""
-        if self.supskill and ENABLE_SUPSKILL_EFFECTS:
-            raise NotImplementedError(
-                "精气光环 support_skill2 未复刻（%d 条）：65115778:2075"
-                % len(self.supskill))
+        """`65115778_怪物技能.rb:2075`：精气光环（91）单独处理。
+
+        只有 `$supskill` 里真的有 91 才需要做事；否则直接返回。
+        效果还没复刻，命中 91 时明确报错（否则会算错）。
+        """
+        if not any(int(e[0]) == 91 for e in self.supskill):
+            return
+        raise NotImplementedError("精气光环（91）效果未复刻：65115778:2075")
 
     # ------------------------------------------------------------------ 取数
 
@@ -2554,21 +2570,21 @@ class EnemyProperty:
             if self._est(233) is not None:
                 self._est_set(233, None)
                 if self._est(398) is True:
-                    self.edamage -= 0.03 * int(
-                        str(self.efightvalue[q][self.eturn[q]]).split("-")[1]) \
+                    self.edamage -= 0.03 * svi(
+                        self.efightvalue[q][self.eturn[q]], 1) \
                         * self.enemy_miss(q) * self.ecombo[q]
                 if self.ebkb[q] == 0:
                     self.ehp[q] -= self.backlashdam(
-                        q, 0.15 * int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        q, 0.15 * svi(self.efightvalue[q][self.eturn[q]], 1)
                         * self.enemy_miss(q)) * self.ecombo[q]
             else:
                 if self._no_summon():
                     skilldmg += self.magicdam(
-                        q, int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        q, svi(self.efightvalue[q][self.eturn[q]], 1)
                         * self.player_miss(q) * lyzq) * self.ecombo[q]
                 else:
                     skilldmg += self.magicdam(
-                        q, int(str(self.efightvalue[q][self.eturn[q]]).split("-")[1])
+                        q, svi(self.efightvalue[q][self.eturn[q]], 1)
                         * (1 - self.actor.miss)) * self.ecombo[q]
         elif sid == 48:                       # 308-351 幽冥剧毒
             if self.ecanattack[q] < 1:
