@@ -43,15 +43,14 @@ SAVE = os.path.join(FIXTURES, "autosave3_easy.rxdata")
 # 这些字段参与比对（havedamage 是 bool，单独比）
 NUM_FIELDS = ("damage", "spcost", "turncount", "ea", "ed")
 
-# 已知差异（2026-12-08）：这些组合 Python 能跑完但与 Ruby 不一致。
-# 测试不会把它们算成 pass，也不会静默放宽——单独计数并断言数量，出现新的会立刻失败。
+# 已知差异清单：2026-12-08 已清空——最后一条 `[139,...]`（魔童之爪）的根因是
+# mdebuff 521 的 `mhitrate -= 0.6` 只在「到期」那一回合生效（i[0]==0），
+# 而不是每回合生效。用 DSH_LOOP_TRACE=1 跑 Ruby 实测确认（前 3 回合 mhitrate
+# 一直是 1.6，第 4 回合才变 1.0），修正后 79/79 全对。
 #
-#   [139,...] 魔童之爪：Python damage=9999999999999（判定打不过）、Ruby=2698（3~4 回合）。
-#   怀疑点：`mhitrate` 在 mdebuff 521 每回合 -0.6 之后变负时的处理，
-#   以及 `mturn_damage` 对负 hitrate 的语义。待查，记录在 mota/panel/TODO.md。
-KNOWN_DIFF = {
-    (139, 147, 140, 145, 8, 8),
-}
+# 以后若再出现「能跑完但与 Ruby 不一致」，把组合加进这里，测试会单独计数并
+# 断言数量不超过清单——出现新的不匹配仍然会红，不会静默放过。
+KNOWN_DIFF = set()
 
 
 def view_of(ga: GameActor) -> ActorView:

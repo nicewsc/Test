@@ -1758,7 +1758,9 @@ class EnemyProperty:
             if i[1] not in (1, 521, 522, 77):
                 raise NotImplementedError(
                     "mdebuff 技能 %r 的逐回合效果未复刻：37263335:11-665" % (i[1],))
-            if i[1] == 521:                       # 37263335:794-795 魔童之爪
+            if i[1] == 521 and i[0] == 0:         # 37263335:794-795 魔童之爪
+                # 只有「到期」这一回合才扣 mhitrate。用 DSH_LOOP_TRACE 跑 Ruby 实测：
+                # 前 3 回合 @mhitrate 一直是 1.6，第 4 回合（i[0] 归零）才变 1.0。
                 self.mhitrate -= 0.6
             if i[0] == 0:
                 self.player_end_debuff(i)

@@ -118,19 +118,13 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
        补掉的三个分支：装备 18（寒铁钢爪，96098059:382-388）、
                        装备 42（勇气勋章，37263335:1181-1193）、
                        装备 139（魔童之爪，37263335:1115-1118 + mdebuff 521）
-       ⚠️ 已知差异 1 条：`[139,147,140,145,8,8]`
-          Python damage=9999999999999（判定打不过）、Ruby=2698（3~4 回合）、turncount 3 vs 4
-          已排查（2026-12-08）：
-            · 两边 eatimes 判定（5552905:610-623 vs Python:1297-1312）逻辑一致
-            · 两边 first_sign 都是无条件 true（96098059:1792）
-            · 139 的 mdebuff 是 [3,521,24,0,true]，mcleardebuff 里 when 521 每回合 mhitrate -= 0.6
-              （37263335:794-795），初始 1.0 → player_first_active 后 1.6
-            · Python 跑完 mhitrate=-0.2 → mturn_damage 归零 → ftd=0 → 走「打不过」分支
-          未定位：Ruby 那边 mhitrate 的衰减路径。怀疑点——
-            mdebuff 里的元素不会被移除，521 会一直留在数组里每回合 -0.6；
-            若 Ruby 在 player_end_debuff / mcleardebuff 之后有清理，或 mturn_damage
-            在负 mhitrate 时有别的兜底，就会走出正伤害。需要 trace 回合循环才能定。
-          已写进 test_scan.py 的 KNOWN_DIFF（只能减不能增，出现新的不匹配会失败）
+       ✅ 79/79 全部与 Ruby 逐值一致（2026-12-08 收尾）
+          最后一条 `[139,147,140,145,8,8]` 的根因：mdebuff 521 的 `mhitrate -= 0.6`
+          只在「到期」那一回合生效（i[0]==0），不是每回合生效。
+          定位手段：给 battle_ref.rb 加了 `DSH_LOOP_TRACE=1`（TracePoint 跟
+          player_first_active / mturn_damage / mtd_extra / mcleardebuff），
+          实测 Ruby 前 3 回合 mhitrate 一直是 1.6、第 4 回合才变 1.0。
+          修正后：damage=2698 / turncount=4，与 gold 一致
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
        calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148

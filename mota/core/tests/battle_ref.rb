@@ -750,7 +750,25 @@ module BattleRef
         pr = Enemy_property.new(eid, evid, [], false)
         return attrs_row(eid, evid, pr)
       end
-      pr = Enemy_property.new(eid, evid)
+      # DSH_LOOP_TRACE=1：追踪回合循环里的关键方法（调试 Python 复刻的差异用）。
+      # 默认关闭，不影响正常输出。
+      if ENV['DSH_LOOP_TRACE']
+        _lt = TracePoint.new(:call, :return) do |t|
+          next unless t.defined_class == Enemy_property
+          next unless %i[mturn_damage mcleardebuff player_first_active mtd_extra].include?(t.method_id)
+          if t.event == :call
+            $stderr.puts "[#{t.method_id}] mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
+                         "mdebuff=#{t.self.instance_variable_get(:@mdebuff).inspect} " \
+                         "ehp=#{t.self.instance_variable_get(:@ehp).inspect}"
+          else
+            $stderr.puts "  => #{t.return_value.inspect}"
+          end
+        end
+        pr = nil
+        _lt.enable { pr = Enemy_property.new(eid, evid) }
+      else
+        pr = Enemy_property.new(eid, evid)
+      end
       dmg = pr.got_damage
       nowin = pr.got_nowin
       spcost = pr.got_spcost
