@@ -37,6 +37,13 @@ from .state import State
 __all__ = ["EnemyProperty", "ActorView", "attr_of", "rshield", "ruby_to_i"]
 
 
+# 支援技能（$supskill）效果的总开关。
+# `_build_supskill()` 会正确构建列表（99 个怪有），但「护甲/魔抗/命中修正」的
+# 具体效果还没复刻。开启会让这些怪从「能算」变成 raise（-1），所以默认关闭：
+# 保持「按无支援算」的旧行为，等效果实现后再打开。
+ENABLE_SUPSKILL_EFFECTS = False
+
+
 def rshield(a: float) -> float:
     """`Game_Actor#rshield`（★主角面板属性.rb:1914）：把护甲值转成减伤系数。
 
@@ -329,6 +336,8 @@ class EnemyProperty:
         self.eturnr: list = []
         self.efight: list = []
         self.efightvalue: list = []
+        # 支援技能列表（`EnemyReady.refresh` 的 pushsup 填充，见 _build_supskill）
+        self.supskill: list = []
         self.lsvar: list = []
         self.haveally = False
         self.firstdizzy = False
@@ -1015,6 +1024,7 @@ class EnemyProperty:
         self._mofadec = self.mskilldef
         self.area_skill()
         self.map_dam()
+        self._build_supskill()      # 68781466:815-965 支援技能列表
         self.support_skill(zdskill, zdvalue)
         if self._v232():
             raise NotImplementedError("昏睡红茶（var232）未复刻：96098059:1323-1333")
@@ -1332,15 +1342,119 @@ class EnemyProperty:
                 continue
             self.ehp[q] = self.ehp[q] - 0.0
 
+    # 68781466:815-839 的 pushsup 列表（顺序即调用顺序）
+    SUPPORT_SKILL_IDS = (
+        33, 34, 35, 67, 71, 91, 92, 148, 156, 158, 198, 210, 256, 271, 278,
+        308, 316, 39, 318, 325, 345, 354, 376, 332, 378,
+    )
+
+    def _build_supskill(self) -> None:
+        """复刻 `68781466:815-965` 的 `pushsup`：构建支援技能列表。
+
+        列表元素是 `[kind, 参数]`，参数取自怪物名字里第 kk 段（kk 按「描述带
+        \\v 的技能」逐个推进），和 Ruby 的 `name.split(':')[kk].split('&')[0]` 一致。
+        排序规则：驱逐（34）放最前，其余保持原序（963-964 行）。
+        """
+        supskill: list[list] = []
+        for q in range(len(self.elist)):
+            ids = list(self._enemy_skill_ids(q))
+            if not ids:
+                continue
+            for kind in self.SUPPORT_SKILL_IDS:
+                if kind not in ids:
+                    continue
+                # ---- 特殊副作用（不改变是否入表，除 71 外）
+                if kind == 71:                       # 复仇光环：只记全局
+                    self.revenge = self._support_arg(q, ids, kind)
+                    continue
+                if kind == 35:                       # 退化光环
+                    self.tuihua_flag = True
+                if kind == 67:                        # 绝望光环
+                    self.juewang_flag = True
+                if kind == 156:                       # 禁魔光环
+                    self.jinmo_flag = True
+                if kind == 158:                       # 幽冥守卫
+                    self.jinmo_flag = True
+                if kind == 271:                       # 反转力场
+                    self.fanzhuan_flag = True
+                if kind == 316:                       # 神射手
+                    self.godshooter_flag = True
+                if kind == 378:                       # 恶魔狂热
+                    self.emkr_flag = True
+                if kind == 39:                        # 目标锁定
+                    self.bbcy_flag = True
+
+                arg = self._support_arg(q, ids, kind)
+                if arg is None:
+                    continue
+
+                if kind == 92 or kind == 256:          # 光环叠加
+                    for entry in supskill:
+                        if entry[0] == kind:
+                            try:
+                                entry[1] = str(int(entry[1]) + int(arg))
+                            except (TypeError, ValueError):
+                                pass
+                            break
+                    else:
+                        supskill.append([kind, arg])
+                    continue
+
+                # 更强的同类光环取代弱的（950-957）：scope 4 才比大小
+                scope = attr_of(self.state.skill(kind), "scope", 0)
+                if scope == 4:
+                    replaced = False
+                    for entry in list(supskill):
+                        if entry[0] != kind:
+                            continue
+                        try:
+                            old = float(str(entry[1]).split("-")[0])
+                            new = float(str(arg).split("-")[0])
+                        except (TypeError, ValueError):
+                            continue
+                        if old < new:
+                            supskill.remove(entry)
+                            replaced = True
+                            break
+                    if replaced:
+                        continue
+
+                supskill.append([kind, arg])
+
+        # 963-964：驱逐（34）先放，其余保持原序
+        supskill.sort(key=lambda x: 0 if x[0] == 34 else 1)
+        self.supskill = supskill
+
+    def _support_arg(self, q: int, ids: list[int], kind: int) -> str | None:
+        """取技能 kind 在怪物名字里对应的参数段。"""
+        kk = 0
+        for sid in ids:
+            desc = self._skill_description(sid)
+            if "\\v" in desc:
+                kk += 1
+            if sid != kind:
+                continue
+            parts = self._name_parts(q)
+            if kk >= len(parts):
+                return None
+            return str(parts[kk]).split("&")[0]
+        return None
+
     def support_skill(self, zdskill, zdvalue) -> None:
-        """`65115778_怪物技能.rb:2119`：只遍历 `$supskill`，样本为空。"""
-        if self.state.supskill:
-            raise NotImplementedError("支援技能 $supskill 未复刻：65115778:2119")
+        """`65115778_怪物技能.rb:2119`：支援技能在 `_build_supskill` 里已建好，
+        具体效果（护甲/魔抗/命中修正）还没复刻，命中时明确报错。"""
+        if self.supskill and ENABLE_SUPSKILL_EFFECTS:
+            raise NotImplementedError(
+                "支援技能效果未复刻（%d 条，如 %d）：65115778:2119"
+                % (len(self.supskill), self.supskill[0][0]))
 
     def support_skill2(self, zdskill, zdvalue) -> None:
-        """`65115778_怪物技能.rb:2075`：样本 $supskill 为空。"""
-        if self.state.supskill:
-            raise NotImplementedError("精气光环 support_skill2 未复刻：65115778:2075")
+        """`65115778_怪物技能.rb:2075`：精气光环。
+        支援列表已建好，效果未复刻，命中时明确报错。"""
+        if self.supskill and ENABLE_SUPSKILL_EFFECTS:
+            raise NotImplementedError(
+                "精气光环 support_skill2 未复刻（%d 条）：65115778:2075"
+                % len(self.supskill))
 
     # ------------------------------------------------------------------ 取数
 
