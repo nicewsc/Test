@@ -770,6 +770,10 @@ module BattleRef
                          "lsvar=#{t.self.instance_variable_get(:@lsvar).inspect} " \
                          "getd=#{t.self.instance_variable_get(:@getd).inspect} " \
                          "eskill=#{t.self.instance_variable_get(:@eskill)&.first.inspect} " \
+                         "md=#{t.self.instance_variable_get(:@md).inspect} " \
+                         "mvampire=#{t.self.instance_variable_get(:@mvampire).inspect} " \
+                         "mshield=#{t.self.instance_variable_get(:@mshield).inspect} " \
+                         "mphysicaldef=#{t.self.instance_variable_get(:@mphysicaldef).inspect} " \
                          "v163=#{$game_variables[163].inspect} " \
                          "vraw=#{$game_variables.instance_variable_get(:@data)&.dig(163).inspect} " \
                          "vrange=#{$game_variables.instance_variable_get(:@data)&.slice(155, 12).inspect} " \
