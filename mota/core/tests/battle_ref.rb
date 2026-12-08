@@ -774,6 +774,10 @@ module BattleRef
                          "mvampire=#{t.self.instance_variable_get(:@mvampire).inspect} " \
                          "eturn=#{t.self.instance_variable_get(:@eturn).inspect} " \
                          "efight=#{t.self.instance_variable_get(:@efight).inspect} " \
+                         "efightvalue=#{t.self.instance_variable_get(:@efightvalue).inspect} " \
+                         "est233=#{t.self.instance_variable_get(:@estatus)&.dig(233).inspect} " \
+                         "est398=#{t.self.instance_variable_get(:@estatus)&.dig(398).inspect} " \
+                         "ebkb=#{t.self.instance_variable_get(:@ebkb).inspect} " \
                          "mshield=#{t.self.instance_variable_get(:@mshield).inspect} " \
                          "mphysicaldef=#{t.self.instance_variable_get(:@mphysicaldef).inspect} " \
                          "v163=#{$game_variables[163].inspect} " \

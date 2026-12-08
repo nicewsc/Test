@@ -1082,7 +1082,12 @@ class EnemyProperty:
                     self.mturn = -1                       # 怪物夺取先手
                     self.mxuanyun(ruby_to_i(self.efightvalue[q][self.eturn[q]]))
                     self.efight[q].pop()
-                    self.efightvalue[q].pop()
+                    # Ruby 写的是 `@efightvalue[q].delete_at(@efight[q].size-1)`——
+                    # 用的是**弹出后** @efight 的 size，所以 efightvalue 删的是倒数
+                    # 第二个元素，最后那个（本技能自己的参数 "2"）留在数组里。
+                    # 这不是笔误可以忽略：残留值会让后续 turn 用错参数
+                    # （motaSave140 eid 93 的 damage 818 vs 405 就是这个）。
+                    self.efightvalue[q].pop(len(self.efight[q]) - 1)
                 elif sid == 58:                           # 1404-1407 烈火精灵
                     for _ in range(int(zdvalue[q][pair].split("-")[0]) - 1):
                         self.efight[q].append(sid)
