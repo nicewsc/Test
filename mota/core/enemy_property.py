@@ -1222,7 +1222,15 @@ class EnemyProperty:
                     self.elist.append(144)
                     self.evlist.append(self._evlist_at(q))
                 elif sid == 41:                       # 77-84 行 惑幻
-                    raise NotImplementedError("惑幻（41）未复刻：96098059:77-84")
+                    # Ruby: @emirror[@elist.size] = "a1-a2-100-100-100"（先赋值再 push）
+                    a = arg.split("-")
+                    for _ in range(ruby_to_i(a[0])):
+                        idx = len(self.elist)
+                        while len(self.emirror) <= idx:
+                            self.emirror.append(None)
+                        self.emirror[idx] = "%s-%s-100-100-100" % (a[1], a[2])
+                        self.elist.append(self.elist[q])
+                        self.evlist.append(self._evlist_at(q))
                 elif sid == 138:                      # 89-99 行 神圣劝化
                     raise NotImplementedError("神圣劝化（138）未复刻：96098059:89-99")
                 elif sid == 179:                      # 100-102 行 生机裂变
