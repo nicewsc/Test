@@ -755,7 +755,7 @@ module BattleRef
       if ENV['DSH_LOOP_TRACE']
         _lt = TracePoint.new(:call, :return) do |t|
           next unless t.defined_class == Enemy_property
-          next unless %i[mturn_damage mcleardebuff player_first_active mtd_extra mrecover mrecover2].include?(t.method_id)
+          next unless %i[mturn_damage mcleardebuff player_first_active mtd_extra mrecover mrecover2 battle_init].include?(t.method_id)
           if t.event == :call
             $stderr.puts "[#{t.method_id}] mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
                          "mdebuff=#{t.self.instance_variable_get(:@mdebuff).inspect} " \
@@ -769,6 +769,11 @@ module BattleRef
                          "mequip=#{t.self.instance_variable_get(:@mequip).inspect} " \
                          "lsvar=#{t.self.instance_variable_get(:@lsvar).inspect} " \
                          "getd=#{t.self.instance_variable_get(:@getd).inspect} " \
+                         "eskill=#{t.self.instance_variable_get(:@eskill)&.first.inspect} " \
+                         "v163=#{$game_variables[163].inspect} " \
+                         "vraw=#{$game_variables.instance_variable_get(:@data)&.dig(163).inspect} " \
+                         "vrange=#{$game_variables.instance_variable_get(:@data)&.slice(155, 12).inspect} " \
+                         "vsize=#{$game_variables.instance_variable_get(:@data)&.size.inspect} " \
                          "maxhp=#{t.self.instance_variable_get(:@actor)&.maxhp.inspect}"
           else
             $stderr.puts "  => #{t.return_value.inspect}"

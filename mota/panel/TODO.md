@@ -213,6 +213,17 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
              导致 47.617*1.8 算成 85.71 而不是 47*1.8=84.6 —— 一次修掉 5 条
        已排除：got_damage 的 maxhp//10 取整（已用整数除法）、mrecover 的 int() 截断
        下一步：用 DSH_LOOP_TRACE 或逐回合对比中间量，优先查差 1 的那批（可能一个原因带掉）
+    🔴 **marshal_reader 解析 Game_Variables.@data 有一处错位（2026-12-08 晚，已定位未修）**
+       motaSave120 的 `@data[163]`：
+         Ruby（trace 实测 vraw=0）→ 0
+         Python（read_save）→ 4
+       前后元素全部一致（vrange 逐项比对过）：
+         Ruby   [nil, nil, 110, 2, 3, 80, 0, 0, 0,   nil, [0,1,2,6,3,4,5], [...]]
+         Python [None, None, 110, 2, 3, 80, 0, 0, 4,  None, [0,1,2,6,3,4,5], [...]]
+       影响：$game_variables[163] 是「亡灵协同」的血量系数，算错会让 ehp 从 1080 变成 1560，
+             再往后 turncount/damage 全错。用 --var 163=4 能复现 Python 的结果，确认是这一处。
+       验证方法：ruby battle_ref.rb --save ... --req ... --var 163=0 / --var 163=4
+       下一步：找最小复现（怀疑是 RubyArray 里某个 Fixnum 的边界），修 marshal_reader
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
        calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148
