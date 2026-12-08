@@ -1945,6 +1945,15 @@ class EnemyProperty:
             self.spcost += spc
             return True
 
+        if sid in (229, 242, 273, 335, 336, 357):
+            # 1337-1521 雪葬/冰花祭舞系列。整段包在 `if $tuihua==false &&
+            # $game_switches[206]`（真红血脉）里——开关关着时**连蓝都不扣**，
+            # 整个技能无操作。实测 140 个存档的 switch206 全是关的。
+            if not self._switch(206):
+                return True
+            raise NotImplementedError(
+                "雪葬系列 %d（switch206 开启）未复刻：75381327:1378-1521" % sid)
+
         raise NotImplementedError(
             "玩家主动技能 %d 未复刻：75381327:34-1847" % sid)
 
