@@ -398,6 +398,9 @@ class EnemyProperty:
         """`$game_variables[226][key]`。226 在样本里是 0（Ruby Integer#[] 取二进制位）。"""
         value = self._var(226)
         if isinstance(value, dict):
+            # Ruby 的 `$game_variables[226][key]` 缺键返回 nil；这里返回 0 是刻意的：
+            # 调用侧大量写成 `_v226(k) >= 1`，返回 None 会 TypeError。实际数据里 226
+            # 要么是整数（位测试）、要么是完整数组，dict 分支只在畸形存档时出现。
             return value.get(key, 0)
         if isinstance(value, (list, tuple)):
             return value[key] if 0 <= key < len(value) else 0
@@ -1609,12 +1612,12 @@ class EnemyProperty:
         522/1 的 buff 到期），剩下 476 下在一次 `while ealive?` 里结算。
         """
         n = len(self.elist)
-        for q in range(n):
+        for q in range(len(self.elist)):
             if self.ehp[q] > 0:
                 self.first_attack_debuff(q)
         self.etd = [0] * n
         self.etdc = [0] * n
-        for q in range(n):
+        for q in range(len(self.elist)):
             if self.ehp[q] > 0:
                 if self.ecanattack[q] != 0:
                     self.etd[q] = self.eturn_damage2(q)
@@ -1701,8 +1704,11 @@ class EnemyProperty:
             self.ehp[rt] = 0
             saver = rt
             self.speical_init()
-            sa = [0] * n
-            for q in range(n):
+            # 用动态长度：超新星（65）会在这轮循环中途 append 新怪，
+            # 快照 n 会把新怪静默漏掉（它的 etd/eatimes 已经在 enemy_dead 里补好）。
+            _n_now = len(self.elist)
+            sa = [0] * _n_now
+            for q in range(_n_now):
                 if self.ehp[q] > 0 and q != rt and not self.have_skill(q, 245):
                     # 5552905:712-754 多怪对 A：其它怪在这段时间也会攻击
                     if self.eatimes2[q] == -1:
@@ -2392,6 +2398,17 @@ class EnemyProperty:
                 else:
                     eatimes2 = -1
                 self.eatimes2.append(eatimes2)
+                # 3690-3707 只补了上面这些；但 `_post_loop` 的多怪对 A 循环还会
+                # 用到下面这几个 per-index 数组，长度不一致会 IndexError。
+                # Ruby 里这些位置是 nil（没赋值），这里同样补 None 保持语义。
+                self.lsvar.append(0)            # Ruby: @lsvar[q] 为 nil，用 0 更安全
+                self.oldecombo.append(None)     # Ruby 未赋值 -> nil
+                self.espcomp.append(None)
+                self.epoxie.append(None)
+                self.eatimesyuri.append(0)      # Ruby: @eatimesyuri 用 []= 自动扩展
+                self.eatimesyuri2.append(0)
+                self.eathudun.append(0)
+                self.mtd2.append(0)
             # 3708-3715：打不出足够伤害时预定重生
             if self.mturn_combo_ok(i) * min(self.mhitrate, 1) \
                     * self.enemy_miss(i) * int(float(a[2])) < self.ehp[i]:
@@ -3272,11 +3289,13 @@ class EnemyProperty:
             if self._est(398) is True and dam > 0:
                 dam = min(dam, 0.01 * self.mmaxhp)
         else:
+            # 用 self.mmagicdef（battle_init 里做过 list(... or [0,0]) 保护），
+            # 不再直接下标 self.actor.magicdef——ActorView 缺字段时返回标量 0，会 TypeError。
             if q >= 0:
-                dam = max(dam * self.eskilldamage[q] * self.actor.magicdef[1]
-                          - self.actor.magicdef[0], 0)
+                dam = max(dam * self.eskilldamage[q] * self.mmagicdef[1]
+                          - self.mmagicdef[0], 0)
             else:
-                dam = max(dam * self.actor.magicdef[1] - self.actor.magicdef[0], 0)
+                dam = max(dam * self.mmagicdef[1] - self.mmagicdef[0], 0)
         return dam
 
     def magicdam0(self, q: int, dam: float) -> float:
