@@ -213,17 +213,20 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
              导致 47.617*1.8 算成 85.71 而不是 47*1.8=84.6 —— 一次修掉 5 条
        已排除：got_damage 的 maxhp//10 取整（已用整数除法）、mrecover 的 int() 截断
        下一步：用 DSH_LOOP_TRACE 或逐回合对比中间量，优先查差 1 的那批（可能一个原因带掉）
-    🔴 **marshal_reader 解析 Game_Variables.@data 有一处错位（2026-12-08 晚，已定位未修）**
-       motaSave120 的 `@data[163]`：
-         Ruby（trace 实测 vraw=0）→ 0
-         Python（read_save）→ 4
-       前后元素全部一致（vrange 逐项比对过）：
-         Ruby   [nil, nil, 110, 2, 3, 80, 0, 0, 0,   nil, [0,1,2,6,3,4,5], [...]]
-         Python [None, None, 110, 2, 3, 80, 0, 0, 4,  None, [0,1,2,6,3,4,5], [...]]
-       影响：$game_variables[163] 是「亡灵协同」的血量系数，算错会让 ehp 从 1080 变成 1560，
-             再往后 turncount/damage 全错。用 --var 163=4 能复现 Python 的结果，确认是这一处。
-       验证方法：ruby battle_ref.rb --save ... --req ... --var 163=0 / --var 163=4
-       下一步：找最小复现（怀疑是 RubyArray 里某个 Fixnum 的边界），修 marshal_reader
+    ✅ **跨存档 gold 全部对齐（2026-12-08 晚）—— 43 → 38 → 27 → 0**
+       三个根因，都是「游戏里有一步 Python 没做」：
+       ① `mrecover2` 漏了 Ruby 的 `return value.to_i`（5552905:1888）—— 修掉 5 条
+       ② 缺 `EnemyReady.refresh` 的变量重置（68781466:36-65）——
+          游戏每帧刷新伤害显示都会把 163（亡灵协同）等瞬时变量清零，
+          存档里存的是战斗结束后的残留值（163=4），直接用会算错 ehp
+          → `EnemyProperty` 新增 `apply_enemy_ready_refresh()` —— 修掉 11 条
+       ③ `enemy_overrides` 的 `set` 行长度检查太严（`< 6` 应为 `< 5`）：
+          `set(id,hp,atk,pdef,atkspeed,armor=0,...)` 后三个有默认值，
+          5 元素的行合法（eid 174 就是），被跳过后 maxhp/atk/pdef 停在
+          Data 原始值（50000/0/0）—— 修掉 15 条
+       现在：跨存档 118 条 = 113 一致 / 0 差异 / 5 跳过（MULTI_DIFF_MAX = 0）
+    ⚪ 历史记录：曾以为 marshal_reader 有解析错位（@data[163] Ruby=0 / Python=4），
+       实际两边解析都对，是 Ruby 侧的 refresh_replica 主动把 163 重置成了 0
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
        calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148
