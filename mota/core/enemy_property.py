@@ -2083,7 +2083,12 @@ class EnemyProperty:
             self.edamage -= self.mrecover(self.mhpre) * self.eatimes[rt]
             self.spcost -= self.manareply(self.mmanare) * self.eatimes[rt]
             if self.mvampire > 0:
-                raise NotImplementedError("对 A 吸血未复刻：5552905:655-656")
+                # 5552905:655-656：对 A 阶段的技能吸血
+                value = (self.ehp[rt]
+                         - (self.getd[rt] + self.mtd_extra(rt)) * self.eatimes[rt]
+                         - self.enemy_selfdamage(rt) * (self.eatimes[rt] + 1)
+                         ) * self.mvampire
+                self.edamage -= self.mrecover2(value)
             if self.ehudun[rt] > 0:
                 raise NotImplementedError("对 A 护盾吸血未复刻：5552905:657-659")
             if self.mequip_has(180) or self.mequip_has(201):
