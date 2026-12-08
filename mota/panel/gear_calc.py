@@ -641,15 +641,28 @@ def build_combos(st):
 
 
 
+_UNSUPPORTED = {'n': 0}
+
+
+def _invalid(v):
+    """计算失败的哨兵。
+
+    -1  真异常（Ruby rescue / core BUG）
+    -2  core 能跑但这只怪的机制没实现（core 的 NotImplementedError）
+    两者都不能当成「回血 2 点」参与比较。
+    """
+    return v == -1 or v == -2
+
+
 def _eval_ok(v):
     """游戏内求值结果是否可用。
 
     负数代表回血，是有效值；要排除的是：
-      -1       求值失败（equip_eval_hunt 的 rescue 哨兵）
+      -1 / -2  求值失败 / 机制未实现（core 的哨兵）
       >= 1e8   无法战胜
       <= -1e8  错误哨兵
     """
-    if v is None or v == -1:
+    if v is None or _invalid(v):
         return False
     return -100000000 < v < 100000000
 
@@ -728,7 +741,7 @@ TRAIN = os.path.join(HERE, 'out', 'train.jsonl')
 def _log_sample(st, eid, ids, tag, dmg):
     """记录一条精确模拟样本，供公式层拟合使用。"""
     try:
-        if dmg == -1 or dmg >= 9999999999999:
+        if _invalid(dmg) or dmg >= 9999999999999:
             return
         if os.path.exists(TRAIN) and os.path.getsize(TRAIN) > 8 * 1024 * 1024:
             return
@@ -880,6 +893,7 @@ def _read_rows():
 
 
 def refresh(quiet=False):
+    _UNSUPPORTED['n'] = 0
     if not acquire_lock(wait=0.0):
         if not quiet:
             print('另一个计算正在进行，跳过')
@@ -1152,7 +1166,7 @@ def slot_advice(st, events, cur, slots, cur_dmg, limit=3, timeout=20.0):
                 except ValueError:
                     continue
                 tag = parts[5] if len(parts) > 5 else ''
-                if dmg == -1 or not tag:
+                if _invalid(dmg) or not tag:
                     continue
                 if eid not in out or dmg < out[eid][1]:
                     out[eid] = (tag, dmg)
@@ -1207,7 +1221,7 @@ def quick_check(st, events, cur, slots, timeout=15.0):
                     dmg = int(parts[3])
                 except ValueError:
                     continue
-                if dmg == -1:
+                if _invalid(dmg):
                     continue
                 rec = out.get(eid)
                 if rec is None:
@@ -1281,7 +1295,7 @@ def _emit_current(st, events, cur, slots, timeout=8.0):
                         dmg = int(parts[3])
                     except ValueError:
                         continue
-                    if dmg == -1:
+                    if _invalid(dmg):
                         continue
                     rows2.append((eid, dmg))
         except OSError:
@@ -1491,6 +1505,8 @@ def _three_phase(st, events, cur, slots, quiet=True):
                         except ValueError:
                             continue
                         tag = parts[5] if len(parts) > 5 else ''
+                        if dmg == -2:
+                            _UNSUPPORTED['n'] += 1
                         out.append((eid, tag, ids, dmg))
                 if _done and out:
                     break
@@ -1546,7 +1562,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
     bestA = {}
     topA = {}
     for eid, tag, ids, dmg in resA:
-        if dmg == -1:
+        if _invalid(dmg):
             continue
         if ids[:slots] == cur[:slots]:
             base[eid] = dmg
@@ -1594,7 +1610,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
         if _lines2:
             _lines2 = _lines2[:320]
             for _eid, _tag, _ids, _dmg in ask(_lines2, 60.0, 'A2'):
-                if _dmg == -1:
+                if _invalid(_dmg):
                     continue
                 if _eid not in bestA or _dmg < bestA[_eid][1]:
                     bestA[_eid] = (_ids, _dmg)
@@ -1619,7 +1635,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                 lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
         topB = {}
         for eid, tag, ids, dmg in ask(lines, 15.0, 'B'):
-            if dmg == -1 or not tag:
+            if _invalid(dmg) or not tag:
                 continue
             if eid not in bestB or dmg < bestB[eid][1]:
                 bestB[eid] = (tag, dmg)
@@ -1645,7 +1661,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
             lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag[0]))
         if lines:
             for eid, tag, ids, dmg in ask(lines, 18.0, 'C'):
-                if dmg == -1:
+                if _invalid(dmg):
                     continue
                 if eid not in bestC or dmg < bestC[eid][1]:
                     bestC[eid] = (ids, dmg, tag)
@@ -1668,7 +1684,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                         lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
             if lines:
                 for eid, tag, ids, dmg in ask(lines, 15.0, 'D'):
-                    if dmg == -1:
+                    if _invalid(dmg):
                         continue
                     if eid not in bestD or dmg < bestD[eid][1]:
                         bestD[eid] = (ids, dmg, tag)
@@ -1727,7 +1743,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                         lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
         if lines:
             for eid, tag, ids, dmg in ask(lines, 20.0, 'E'):
-                if dmg == -1:
+                if _invalid(dmg):
                     continue
                 if eid not in bestE or dmg < bestE[eid][1]:
                     bestE[eid] = (ids, dmg, tag)
@@ -1765,7 +1781,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                     lines.append('%d|%s|%d|%d|%s' % (eid, payload, slots, evid, tag))
             if lines:
                 for eid, tag, ids, dmg in ask(lines, 20.0, 'F'):
-                    if dmg == -1:
+                    if _invalid(dmg):
                         continue
                     if eid not in bestF or dmg < bestF[eid][1]:
                         bestF[eid] = (ids, dmg, tag)
@@ -1818,7 +1834,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                 got = ask(lines, 15.0, 'G')
                 better = None
                 for _e, tag2, ids2, dmg2 in got:
-                    if dmg2 == -1:
+                    if _invalid(dmg2):
                         continue
                     if _dmg_better := (base_dmg is None or dmg2 < base_dmg):
                         if better is None or dmg2 < better[1]:
@@ -2027,7 +2043,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                 pass
             _best = {}
             for _i, (_e, _tag, _ids, _dmg) in enumerate(_res):
-                if _dmg == -1 or _i >= len(_meta):
+                if _invalid(_dmg) or _i >= len(_meta):
                     continue
                 _state = _meta[_i][1]
                 if _e not in _best or _dmg < _best[_e][0]:
@@ -2076,7 +2092,7 @@ def _three_phase(st, events, cur, slots, quiet=True):
                 _pres = ask(_lines, 25.0, 'I')
                 _pbest = {}
                 for _i, (_e, _tag, _ids, _dmg) in enumerate(_pres):
-                    if _dmg == -1 or _i >= len(_meta):
+                    if _invalid(_dmg) or _i >= len(_meta):
                         continue
                     if _e not in _pbest or _dmg < _pbest[_e][0]:
                         _pbest[_e] = (_dmg, list(_ids))
@@ -2314,7 +2330,7 @@ def _refresh_locked(quiet=False):
             tag = parts[5]
         except ValueError:
             continue
-        if dmg == -1:
+        if _invalid(dmg):
             continue
         if ids == cur:
             cur_dmg[eid] = dmg
