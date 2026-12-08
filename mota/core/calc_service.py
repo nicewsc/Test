@@ -44,7 +44,8 @@ panel 侧只要把「启动 Game.exe」换成「启动本服务」，协议一�
 - 被动 0/1（开关 69/206）                        暂不支持（同上）
 - 地图 id                                       暂不支持（用快照自带的地图）
 
-不支持的组合写 `-1`（CALC 对异常也是这么处理），panel 会记黑名单，不会算错。
+不支持的组合写 `-2`（未实现机制）或 `-1`（真异常），panel 会记黑名单，不会算错。
+CALC 对两者都写 -1；core 区分开，方便面板对 -2 单独回退 Ruby。
 """
 from __future__ import annotations
 
@@ -285,11 +286,11 @@ def process_request(state: State, line: str) -> str:
         prop.cal_enemy()
         return reply(prop.got_damage(), prop.got_spcost())
     except NotImplementedError as exc:
-        # 未实现的机制（如回音击）：CALC 对异常也是记 -1。
-        # 记下原因，方便你看 -1 比例里有多少是「暂时算不了」。
+        # 未实现的机制（如回音击）：返回 -2，和「真异常」的 -1 区分开。
+        # 面板侧约定：-2 表示「这只能算但机制不全」，可以单独回退 Ruby。
         _log_calc(state, "NOTIMPL eid=%d %s: %s"
                   % (eid, equip_text, str(exc).split("：")[0][:60]))
-        return reply(-1, -1)
+        return reply(-2, -2)
     except Exception as exc:                                    # noqa: BLE001
         _log_calc(state, "BUG eid=%d %s: %r" % (eid, equip_text, exc))
         return reply(-1, -1)
