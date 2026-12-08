@@ -2718,6 +2718,17 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 93:                       # 65115778:1308-1318 极寒领域
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            first = int(a[0]) if a else 0
+            self.edebuff[q].append([first, self.efight[q][self.eturn[q]], q,
+                                    self.efightvalue[q][self.eturn[q]]])
+            self.oldmcombo -= int(a[1] if len(a) > 1 else 0) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            self.ecanspell[q] = -1
+            if self.ecanattack[q] < first:
+                self.ecanattack[q] = -1
+            self.edizzy[q] = -1
         elif sid == 89:                       # 65115778:1279-1299 冰封禁制
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             first = int(a[0]) if a else 0
@@ -3436,9 +3447,14 @@ class EnemyProperty:
                 d += self.enormal_attack(i, self.mturn_combo_ok(i))
                 self.first_attack_debuff(i)
         if self.have_skill(i, 221):                   # 抗性皮肤 1865-1869
-            raise NotImplementedError("反击技能 221 未复刻：65115778:1865-1869")
-        if self.have_skill(i, 290):                   # 寒冰尖刺
-            raise NotImplementedError("反击技能 290 未复刻：65115778:1870-1873")
+            a = float(self.eskill[i].get(221, 0)) / 100.0
+            b = self.mturn_damage(i) - self.mtd_extra(i)
+            d += self.eholydam0(min(b, self.ehp[i]) * a)
+        if self.have_skill(i, 290):                   # 寒冰尖刺 1870-1873
+            a = self.magicdam0(
+                i, float(self.eskill[i].get(290, 0)) * self.eskilldamage[i]) \
+                * self.mturn_combo_ok(i)
+            d += a
         self._est_set(230, None)                      # 1874
         if self.got_p_val(self.elist[i], 312):        # Untouchable 5552905:205
             raise NotImplementedError("不可侵犯 Untouchable 未复刻：5552905:205-214")
@@ -3526,7 +3542,8 @@ class EnemyProperty:
 
     def mturn_combo_ok(self, i: int) -> float:
         mcombo = self.mcombo
-        if self._est(87) is not None:
+        est87 = self._est(87)
+        if est87 is not None:
             raise NotImplementedError("攻速 debuff estatus87 未复刻：5552905:1375-1377")
         if self.mequip_has(84):
             mcombo = max(mcombo, 1)
