@@ -28,6 +28,55 @@ M5  CLI                 「当前地图每只怪：推荐配装 + 无伤类型 +
 
 差分测试：以计算副本的 Ruby 结果为参考答案，Python 逐条比对，修到一致。
 
+### 进度
+
+```
+M1  ✅ marshal_reader.py（2026-12-08）
+    mota/core/marshal_reader.py      纯 Python Ruby Marshal 4.8 读写（967 行）
+    mota/core/adapters/save_reader.py  RMXP 存档：gzip → 多段 Marshal → zlib sections
+    mota/core/adapters/rxdata.py      Data/*.rxdata
+    mota/core/tests/test_marshal.py   21 项测试，支持 pytest 或直接跑
+    mota/core/tests/ruby_ref.rb       Ruby 侧参考答案导出器（便携 ruby 3.3.6）
+    验收：Data/*.rxdata 650 ok / 7 skip（Challenge1~7 是 gzip 的 Bitmap，非游戏数据）/ 0 fail
+          六类表与 Ruby 参考逐字段 0 差异；三个真实存档与 Ruby 参考 0 差异（含 chunk 边界）
+    附带确认：dsh_world.bin（42KB 世界快照）能被同一读取器一次读完
+             键：supskill / vars / new_map / map_id / self_switches / party / mstates /
+                 actors / switches / v130 / events
+    审查抓到的真 bug：_hash 的 `{` 分支凭空消费 `}` 当默认值 → 合法 [{}, Hash.new(0)] 解析崩，
+    已删该分支 + 加回归测试（硬编码 04085b077b007d006900，不依赖 ruby）
+    环境坑：本机 ruby 子进程只能写仓库内路径（系统 Temp 报 EACCES），
+            测试临时目录改用仓库内 .tmp/（已在 .gitignore）
+
+M2  ⬜ 双向伤害 + 蓝耗
+M3  ⬜ 充能与回复
+M4  ⬜ 单怪最优
+M5  ⬜ CLI
+```
+
+### M1 挖到的、M2 要用的东西
+
+```
+Enemy_property 被 7 个脚本重复打开（不是 1 个类）：
+  战斗流程定义 4786 行 · ★战斗属性初始化 3824 行 · 怪物技能 7327 行
+  怪物地图技能 3258 · 猎手怪处理 1295 · 怪物技能预处理 2052
+  伤害显示 1594 · 怪物受伤处理 814 · 主角BUFF处理 451 · 装备属性拓展 132
+  战斗结算 1534 · 怪物非永久被动 1045 · 怪物属性面板处理 711
+  → 合计 28,823 行（TODO 早期写的「9 个约 11,088 行」口径偏窄）
+
+输出契约（伤害显示.rb:214-222 定的，M2 必须逐值复刻）：
+  got_damage    净伤害（负=回血）
+  got_nowin     0 可伤害 / 1 显示 ???? / 2 显示 ?????
+  got_spcost    净蓝耗（负=回蓝）
+  have_damage   ⭐ false = 青色（全程没打进去）；true 且 damage<=0 = 绿色
+  got_hprate    怪物剩余血量 %
+  got_libra     仅开关 287
+
+现成协议（内核不支持 have_damage/nowin/hprate）：
+  请求 eid|equipids|slots|evid  →  响应 eid|evid|equipids|damage|spcost|tag
+
+契约细节见 handoff/战斗核心契约.md
+```
+
 ---
 
 # 战斗助手 · TODO
