@@ -2,7 +2,7 @@
  "_source": "mota/core/tests/battle_ref.rb --attrs（Ruby 侧 Enemy_property#battle_init，battlesw=false）",
  "_snapshot": "world_148.bin（sha256 435b747644062ec9…，42,207 字节，map 148）",
  "_actor_source": "battle_ref.rb --actor-attrs --equips 150,147,140,145,22,21（战斗上下文，含 armorbreak=7）",
- "_note": "静态属性里只有 armorbreak 参与（eshield = rshield(eva - armorbreak)）；其余 actor 字段是为了完整性一起记下来的真实值",
+ "_note": "shim 修掉 Table 偏移后重新生成。armorbreak 参与 eshield；227 的 emiss 还会被真实技能 6（闪避）乘 0.6；其余 actor 字段是为了完整性一起记下来的真实值",
  "actor": {
   "name": "提拉米苏",
   "level": 14,
@@ -68,7 +68,7 @@
     "ecombo": 1.9493588689617927,
     "eshield": 0.704225352112676,
     "enomagic": 1.0,
-    "emiss": 1
+    "emiss": 0.6
    }
   }
  ]

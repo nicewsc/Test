@@ -68,7 +68,28 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
        公式：ecombo = sqrt(agi)/10（原脚本 376/951 行）
              eshield = rshield(eva - armorbreak)（原脚本 236-237 行）
              rshield(a) = 1 - (a*0.06)/(1+0.06a)（★主角面板属性:1914）
-       仍缺：armorbreak 等角色派生属性目前靠外部传入（待确认真实值）
+       仍缺：armorbreak 等角色派生属性目前靠外部传入（真实值已确认：来自装备名 BA<n> 段）
+    ⛔ 修 rgss_shim.rb 的 Table bug（重要，参考实现自己错了）
+       Table 的 payload 是 20 字节头 dim,xsize,ysize,zsize,count；
+       shim 从第 16 字节就取 data，少跳 count → element_ranks/state_ranks 整体偏移 2 个 int16
+       后果：$enemies_skills 的 id 全部 +2（227 真实 [6,75] 被读成 [8,77]，
+             凭空多出技能 77「恶念瞥视」，于是 battle_ref 算出 41 回合 / damage 113535）
+       修复后 Ruby 与 Python 完全一致：[72] / [24,42,60,61] / [31,36] / [6,75]
+       gold 随之全变：227 → damage 3208360 / spcost -24 / turncount 481
+                     203 → damage 1574 / ea 5015.4（技能 72 剑舞，怪物非永久被动:140-150）/ turncount 2
+       注意 mota/_tools/ 被 gitignore，修复副本已放到 mota/core/tests/rgss_shim.rb（入库）
+    ✅ 回合循环（cal_enemy）复刻 + 两个样本对齐（2026-12-08）
+       203（存档，2 回合） damage=1574 spcost=0 nowin=0 havedamage=true turncount=2 ea=5015 ed=2700
+       227（快照，481 回合）damage=3208360 spcost=-24 nowin=0 havedamage=true turncount=481 ea=7200 ed=5200
+       实现：battle_init 主段 + cal_enemy 主循环 + 主循环后的「对 A」阶段
+             mturn_damage/mtd_extra/mrealdam/emagicdam2/eturn_damage/enormal_attack
+             mrecover/mrecover2/manareply/mcleardebuff/player_end_debuff/enemy_skill(enemy 0/77)
+             enemy_gain_pass 的 6(闪避)/31(混沌一击)/72(剑舞)/75(反击)、got_damage/got_spcost
+       测试：mota/core/tests/test_damage.py（4 项）+ damage_gold.json + 存档副本 fixture
+       player_first_active 改成白名单：不在 FIRST_ACTIVE_EQUIPS 里的装备直接 raise，
+       不再静默跳过（当前只实现 150/21，其余 33 个 id 已登记行号区间）
+       仍缺（命中会 raise 并带 文件:行号）：闪电链 85/182、召唤物、心控 245、荆棘迷宫、
+       狂战士之血、怪物主动技能除 0/77 外、玩家主动技能、其它 mdebuff id、多怪对 A
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
        calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148

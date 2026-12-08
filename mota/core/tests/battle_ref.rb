@@ -20,7 +20,16 @@ require 'stringio'
 ORIG_PWD = Dir.pwd
 
 # rgss_shim 会 Dir.chdir 到游戏目录，并定义 $data_* / Table / RPG 等。
-SHIM = File.expand_path('../../_tools/rgss_shim.rb', __dir__)
+# 优先用入库副本（mota/core/tests/rgss_shim.rb，随仓库走、换机器也在）；
+# mota/_tools/ 被 .gitignore 掉，只在老环境里当 fallback。
+SHIM = begin
+  _local = File.expand_path('rgss_shim.rb', __dir__)
+  if File.exist?(_local)
+    _local
+  else
+    File.expand_path('../../_tools/rgss_shim.rb', __dir__)
+  end
+end
 require SHIM
 
 def resolve_path(path)
