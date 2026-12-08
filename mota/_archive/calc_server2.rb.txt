@@ -298,6 +298,9 @@ def load_world
   rescue => e
     calc_log('PRISTINE ' + e.message.to_s)
   end
+  # 只有一路走到底才算重载成功；CRC 不匹配 / 读文件失败都会提前 return false，
+  # 调用方据此决定是否更新 last_world（否则一次抖动就永久停在旧世界）。
+  true
 end
 
 def vr_apply(vr)
@@ -888,10 +891,15 @@ begin
     end
     begin
       if File.exist?(WORLD) && File.mtime(WORLD).to_f != last_world
-        last_world = File.mtime(WORLD).to_f
-        load_world
-        cache = load_cache
-        calc_log('WORLD reload')
+        _mt = File.mtime(WORLD).to_f
+        # 重载成功才推进 last_world：原来先赋值后重载，
+        # load_world 因 CRC 不匹配返回 false 时世界没换却不再重试，
+        # 会永久停在旧世界（日志里的 WORLD CRC MISMATCH）。
+        if load_world
+          last_world = _mt
+          cache = load_cache
+          calc_log('WORLD reload')
+        end
       end
     rescue
     end
