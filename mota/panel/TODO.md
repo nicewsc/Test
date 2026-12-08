@@ -201,6 +201,16 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
            开关关着时**连蓝都不扣**——实测 140 个存档 switch206 全是关的，
            所以按「无操作」处理，比硬啃 200 行装备特判划算
        唯一的缺口：回音击 40（需要运行时事件计数，快照里没有 character_name）
+    🔶 跨存档 gold 扩样本（2026-12-08 晚，发现 43 条数值错，待排查）
+       fixtures/cover_multi_gold.json：5 个存档（地图 7/15/78/151/170）× 当前装备
+       共 118 条，ok 70 / diff 43 / skip 5（MULTI_DIFF_MAX = 43 守着，只许减不许增）
+       这批的价值：coverage_scan 只证明「能跑出数」，这批才证明「数对不对」
+       差异分布：
+         · motaSave1（第一章，装备 [2,1]）  eid 7  damage 273 vs 247、turncount 22 vs 20
+         · motaSave60（装备 [12,7]）        回血差 1~2（-90 vs -89、-184 vs -183）
+         · motaSave120（[14,21,15]）        damage 819 vs 491、turncount 22 vs 14
+       已排除：got_damage 的 maxhp//10 取整（已用整数除法）、mrecover 的 int() 截断
+       下一步：用 DSH_LOOP_TRACE 或逐回合对比中间量，优先查差 1 的那批（可能一个原因带掉）
     ⚠️ gold 对不上的真相（不是工具错）：dsh_world.bin 是 map148/L14，
        而 calc_resp 那 9 条是 map179/L16 + 连招 k0_242 算的；
        calc_cache 里 9 条 gold 的签名全是 V4|179|L16，全库没有一条 V4|148

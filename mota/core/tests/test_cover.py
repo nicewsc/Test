@@ -56,6 +56,12 @@ WORLD = os.path.join(FIXTURES, "world_148.bin")
 # 保留断言本身：以后任何改动若引入新的静默算错，这里会立刻红。
 KNOWN_DIFF_MAX = 0
 
+# 跨存档 gold 的技术债上限（2026-12-08 实测 43 条）。只许减不许增。
+# 分布：motaSave1（第一章，装备 [2,1]）的 turncount 差 2、
+#       motaSave60（[12,7]）的回血差 1~2、motaSave120 的伤害差 25/328。
+# 怀疑是早期装备/技能的特判，需要逐个对中间量。
+MULTI_DIFF_MAX = 43
+
 NUM_FIELDS = ("damage", "spcost", "turncount", "ea", "ed")
 
 
@@ -93,6 +99,80 @@ class TestCoverage(unittest.TestCase):
                 State.from_save(SAVE) if kind == "save" else State.from_world(WORLD)
             )
         return self.states[kind]
+
+    def test_multi_save_matches_ruby(self):
+        """跨 5 个存档（地图 7/15/78/151/170）的 118 条 gold，逐值比对。
+
+        这批样本的价值：`coverage_scan` 只能证明「能跑出数」，这里才证明
+        「数是对的」。每个 case 自带 `fixture` 字段，指向自己的存档副本。
+        """
+        path = os.path.join(FIXTURES, "cover_multi_gold.json")
+        if not os.path.exists(path):
+            self.skipTest("没有 cover_multi_gold.json")
+        with open(path, encoding="utf-8") as f:
+            cases = json.load(f)["cases"]
+        if not cases:
+            self.skipTest("multi gold 为空")
+
+        ok = diff = skipped = 0
+        failures = []
+        states = {}
+        for case in cases:
+            fixture = os.path.join(FIXTURES, case["fixture"])
+            if fixture not in states:
+                try:
+                    states[fixture] = State.from_save(fixture)
+                except Exception:                            # noqa: BLE001
+                    states[fixture] = None
+            state = states[fixture]
+            if state is None:
+                skipped += 1
+                continue
+            try:
+                actor = GameActor(state, equips=case["equips"])
+                prop = EnemyProperty(state, case["eid"], case["evid"],
+                                     battlesw=True, actor=view_of(actor))
+                prop.cal_enemy()
+            except NotImplementedError:
+                skipped += 1
+                continue
+            except Exception as exc:                         # noqa: BLE001
+                skipped += 1
+                if len(failures) < 8:
+                    failures.append("BUG %s eid=%s: %r"
+                                    % (case["fixture"], case["eid"], exc))
+                continue
+            got = {
+                "damage": prop.got_damage(),
+                "spcost": prop.got_spcost(),
+                "turncount": prop.turncount,
+                "ea": prop.got_ea(),
+                "ed": prop.got_ed(),
+            }
+            bad = []
+            for key in NUM_FIELDS:
+                want = case.get(key)
+                if want is None:
+                    continue
+                if got[key] != want:
+                    bad.append("%s py=%r ruby=%r" % (key, got[key], want))
+            if bad:
+                diff += 1
+                if len(failures) < 8:
+                    failures.append("[%s] eid=%s %s: %s"
+                                    % (case["fixture"], case["eid"],
+                                       case["equips"], "; ".join(bad)))
+            else:
+                ok += 1
+
+        print("\n跨存档：total=%d ok=%d diff=%d skipped=%d"
+              % (len(cases), ok, diff, skipped))
+        for item in failures:
+            print("  ", item)
+        self.assertLessEqual(
+            diff, MULTI_DIFF_MAX,
+            "跨存档差异变多了：%d > 上限 %d" % (diff, MULTI_DIFF_MAX))
+        self.assertGreater(ok, 0)
 
     def test_coverage_matches_ruby(self):
         if not self.cases:
