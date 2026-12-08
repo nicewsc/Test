@@ -60,7 +60,7 @@ KNOWN_DIFF_MAX = 0
 # 分布：motaSave1（第一章，装备 [2,1]）的 turncount 差 2、
 #       motaSave60（[12,7]）的回血差 1~2、motaSave120 的伤害差 25/328。
 # 怀疑是早期装备/技能的特判，需要逐个对中间量。
-MULTI_DIFF_MAX = 38
+MULTI_DIFF_MAX = 0
 
 NUM_FIELDS = ("damage", "spcost", "turncount", "ea", "ed")
 

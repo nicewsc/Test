@@ -553,7 +553,43 @@ class EnemyProperty:
         self.animation = []
         self.summon0 = self.summon1 = self.summon2 = self.summon3 = None
 
+    # EnemyReady.refresh 会重置的变量（68781466_怪物技能预处理.rb:36-65）。
+    # 值是「重置成什么」：空数组 / 空 Hash / 0。只列和战斗计算有关的。
+    ENEMY_READY_RESET_LISTS = (51, 72, 119, 129, 121, 190, 142, 140, 139,
+                               222, 223, 242, 280, 372, 373)
+    ENEMY_READY_RESET_ZERO = (163, 292)
+    ENEMY_READY_RESET_HASHES = (211, 303, 312, 335, 336)
+
+    def apply_enemy_ready_refresh(self) -> None:
+        """复刻 `68781466:36-65` 的 `EnemyReady.refresh` 变量初始化。
+
+        这一步发生在**战斗之前**：游戏每帧刷新伤害显示时都会调
+        `EnemyReady.refresh`，把上一场战斗残留的瞬时状态清掉。存档里存的
+        是战斗结束后的值（例如 163 可能已经是 4），直接拿来算会偏。
+        """
+        variables = self.state.variables
+        if isinstance(variables, RubyObject):
+            variables = variables.attrs.get("data")
+        if not isinstance(variables, list):
+            return
+
+        def put(index: int, value: Any) -> None:
+            while len(variables) <= index:
+                variables.append(None)
+            variables[index] = value
+
+        for index in self.ENEMY_READY_RESET_LISTS:
+            put(index, [])
+        for index in self.ENEMY_READY_RESET_ZERO:
+            put(index, 0)
+        for index in self.ENEMY_READY_RESET_HASHES:
+            # Ruby: `$game_variables[303]={} if $game_variables[303]==0`
+            if variables[index] in (0, None):
+                put(index, {})
+
     def battle_init(self) -> None:
+        self.apply_enemy_ready_refresh()
+
         """对应 `★战斗属性初始化.rb:5` 的 `battle_init`（M2 子集）。
 
         已实现：基础属性、玩家侧派生量、怪物技能表（`$enemies_skills` →

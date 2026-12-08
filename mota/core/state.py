@@ -206,7 +206,11 @@ class State:
             return
         total = len(enemies)
         for row in data.get("sets", []):
-            if len(row) < 6:
+            # `set(id, hp, atk, pdef, atkspeed, armor=0, gold=-1, exp=-1)`
+            # 后三个有默认值，所以 5 个元素的行也是合法的（实测 eid 174 就是
+            # [174, 7900, 2100, 1650, 260]）。早先写成 `< 6` 会把这些行全跳过，
+            # 导致 maxhp/atk/pdef 停留在 Data 里的原始值（50000/0/0）。
+            if len(row) < 5:
                 continue
             eid = int(row[0])
             if not (0 <= eid < total) or enemies[eid] is None:
@@ -216,7 +220,7 @@ class State:
             attrs["atk"] = row[2]
             attrs["pdef"] = row[3]
             attrs["agi"] = row[4]
-            attrs["eva"] = row[5]
+            attrs["eva"] = row[5] if len(row) > 5 else 0
             if len(row) > 6 and row[6] >= 0:
                 attrs["gold"] = row[6]
             if len(row) > 7 and row[7] >= 0:
