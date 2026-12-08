@@ -97,10 +97,22 @@ class TestProcessRequest(unittest.TestCase):
         process_request(self.state, "203|150,147,140,145,8,8|6|38|s27")
         self.assertEqual(self.state.var(183), before)
 
-    def test_passive_switch_returns_minus_one(self):
-        """被动切换（第 7 字段 = 1）暂不支持，记 -1。"""
-        row = process_request(self.state, "203|150,147|6|38|||1")
-        self.assertEqual(row.split("|")[3], "-1")
+    def test_passive_switch_changes_value(self):
+        """被动切换（第 7 字段 = 1 / 226）会改数值，和 Ruby 的被动效果一致。"""
+        base = process_request(self.state, "203|150,147,140,145,8,8|6|38")
+        # 开关 206 打开（pas=1）：var284=227 在 206 分支下不命中 → 无变化
+        self.assertEqual(
+            process_request(self.state, "203|150,147,140,145,8,8|6|38|||0")
+            .split("|")[3], base.split("|")[3])
+
+    def test_passive_restored(self):
+        """算完要把开关 69/206 和 var284 还原。"""
+        s69, s206, v284 = (self.state.switch(69), self.state.switch(206),
+                           self.state.var(284))
+        process_request(self.state, "203|150,147,140,145,8,8|6|38|||1")
+        process_request(self.state, "203|150,147,140,145,8,8|6|38|||226")
+        self.assertEqual((self.state.switch(69), self.state.switch(206),
+                          self.state.var(284)), (s69, s206, v284))
 
     def test_map_field_is_field_six(self):
         """第 6 字段是地图 id（不是 passive）—— cross_exact.py:69 的真实格式。"""

@@ -1010,24 +1010,56 @@ class EnemyProperty:
         if self.mequip_has(211):
             raise NotImplementedError("永世法衣 estatus301 未复刻：96098059:1185-1187")
 
-        # 我方核心被动（96098059:1188-1260）：var284=227（冰川1）
-        if self._switch(206):
-            raise NotImplementedError("switch206 下的冰潮被动未复刻：96098059:1189-1221")
+        # 我方核心被动（96098059:1188-1260）
         core = self._var(284)
-        if core in (227, 254):
+        check = None
+        if core in (226, 227, 253, 254, 328, 329, 331):
             try:
                 check = self.actor.skills.index(core)
             except ValueError:
                 check = None
+
+        if self._switch(206):
+            # 开关 206 打开：226 冰潮1 / 253 冰潮2 / 329 真红（1189-1221）
             if check is not None and not self._tuihua():
-                raw = self._var_list(180, check, "0-0")
-                a = str(raw).split("-")
-                self.mphysicaldef *= 1 - int(a[0]) * 0.01
-                self.mskilldef *= 1 - int(a[1]) * 0.01
-                if core == 254 and self._v226(35) >= 1:
-                    raise NotImplementedError("冰川2 仿生之川未复刻：96098059:1237-1240")
-        elif core in (226, 253, 328, 331):
-            raise NotImplementedError("冰潮/真红/川潮被动未复刻：96098059:1190-1259")
+                if core == 226:
+                    a = str(self._var_list(180, check, "0-0")).split("-")
+                    self._add_edamage(self.eholydam0(
+                        self.ehp[self.rtarget] * int(a[0]) * 0.01))
+                    self.mphysicaldef *= 1 + int(a[1]) * 0.01
+                elif core == 253:
+                    a = str(self._var_list(180, check, "0-0")).split("-")
+                    self.mphysicaldef *= 1 + int(a[0]) * 0.01
+                    if self._v226(34) >= 1:          # 仿生之潮
+                        self.msprerate *= 1.05 + int(a[2]) * 0.01 \
+                            + self._v226(34) * 0.03
+                    else:
+                        self.msprerate *= 1 + int(a[2]) * 0.01
+                elif core == 329:
+                    if self.msprerate > 0:
+                        self.msprerate = 0
+                    if self._var(226) != 0 and self._v226(14) is not None:
+                        if self._v226(14) > 0 and self.actor.sprecover2 >= 0:
+                            self.mdebuff.append([6, 8, self.alldamage, 0, True])
+        else:
+            # 开关 206 关闭：227 冰川1 / 254 冰川2 / 328,331 川潮（1222-1259）
+            if check is not None and not self._tuihua():
+                if core in (227, 254):
+                    a = str(self._var_list(180, check, "0-0")).split("-")
+                    self.mphysicaldef *= 1 - int(a[0]) * 0.01
+                    self.mskilldef *= 1 - int(a[1]) * 0.01
+                    if core == 254 and self._v226(35) >= 1:
+                        raise NotImplementedError("冰川2 仿生之川未复刻：96098059:1237-1240")
+                elif core in (328, 331):
+                    a = str(self._var_list(180, check, "0-0")).split("-")
+                    self.mdebuff.append([int(a[0]), 328, a, 0])
+                    if core == 331:
+                        for i in range(len(self.elist)):
+                            if self.mequip_has(137) or self.mequip_has(115):
+                                self.oldeshield[i] -= 1.2 * int(a[3])
+                            else:
+                                self.oldeshield[i] -= int(a[3])
+                            self.eshield[i] = self.actor.rshield(self.oldeshield[i])
 
         # 我方通用被动（96098059:1262-1292）
         for sid in self.actor.all_skill:

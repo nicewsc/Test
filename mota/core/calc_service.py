@@ -198,6 +198,46 @@ def apply_tag(tag: str, saved_combo: list | None) -> list:
     return list(base)
 
 
+def apply_passive(state: State, pas_text: str):
+    """应用被动切换（照抄 calc_server2.rb:362-379）。
+
+    pas 语义：
+        空              不改
+        `>200`          写 `$game_variables[284]`（226/227 那种新协议）
+        `0` / `1`       写开关 69、206
+    返回一个可用于 `restore_passive` 的记号。
+    """
+    text = str(pas_text or "").strip()
+    if not text:
+        return None
+    try:
+        pas = int(text)
+    except ValueError:
+        return None
+    if pas > 200:
+        old = state.var(284)
+        state.set_var(284, pas)
+        return ("var284", old)
+    value = (pas == 1)
+    old = (state.switch(69), state.switch(206))
+    state.set_switch(69, value)
+    state.set_switch(206, value)
+    return ("switches", old)
+
+
+def restore_passive(state: State, token) -> None:
+    """还原 `apply_passive` 改过的状态。"""
+    if not token:
+        return
+    kind, old = token
+    if kind == "var284":
+        state.set_var(284, old)
+        return
+    if kind == "switches":
+        state.set_switch(69, old[0])
+        state.set_switch(206, old[1])
+
+
 def process_request(state: State, line: str) -> str:
     """算一行请求，返回响应行（不支持的组合记 -1）。"""
     req = parse_line(line)
@@ -213,12 +253,7 @@ def process_request(state: State, line: str) -> str:
         return "%d|%d|%s|%s|%s|%s" % (eid, req["evid"], equip_text,
                                        damage, spcost, tag)
 
-    # 暂不支持：被动切换、充能/var 覆盖
-    if req["charges"] or req["vrovr"]:
-        return reply(-1, -1)
-    # passive：空 / "0" 表示沿用当前（支持）；其它值要求切换开关（未实现）
-    if req["passive"] not in ("", "0"):
-        return reply(-1, -1)
+    # 暂不支持：充能覆盖（第 8）、var 覆盖（第 9）
     if req["charges"] or req["vrovr"]:
         return reply(-1, -1)
 
@@ -239,6 +274,7 @@ def process_request(state: State, line: str) -> str:
                 return reply(-1, -1)
 
     saved_combo = state.var(183)
+    passive_token = apply_passive(state, req["passive"])
     try:
         if tag or True:                        # 空 tag 也走一遍（结果等于原组合）
             state.set_var(183, apply_tag(tag, saved_combo))
@@ -259,6 +295,7 @@ def process_request(state: State, line: str) -> str:
         return reply(-1, -1)
     finally:
         state.set_var(183, saved_combo)
+        restore_passive(state, passive_token)
 
 
 # --------------------------------------------------------------------- 主循环

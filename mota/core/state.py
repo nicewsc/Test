@@ -288,6 +288,16 @@ class State:
             return bool(data[index])
         return False
 
+    def set_switch(self, index: int, value: bool) -> None:
+        """写 `$game_switches[index]`（calc_service 的被动切换需要）。"""
+        data = self.switches
+        if isinstance(data, RubyObject):
+            data = data.attrs.get("data")
+        if isinstance(data, list):
+            while len(data) <= index:
+                data.append(False)
+            data[index] = bool(value)
+
     @property
     def player_index(self) -> int:
         """`$game_variables[1]`：当前出战角色的下标。"""
