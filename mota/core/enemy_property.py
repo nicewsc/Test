@@ -2296,6 +2296,37 @@ class EnemyProperty:
             return True
 
         value = self.mfightvalue[self.mturn]
+
+        if sid == 163:                       # 1223-1250 灵魂燃烧（无参数）
+            spc = self.rmcost(50.0)
+            if self.spcost + spc * first > self.actor.sp:
+                return True
+            target = self.is_bkb(self.rtarget, True)
+            if target >= len(self.ebkb):
+                return True                  # is_bkb 越界哨兵 -> 视为魔免
+            if self.ebkb[target] == 1:
+                return True
+            if self.have_skill(target, 338):  # 圣光之躯
+                return True
+            if self.ebkb[target] > 0:
+                return False
+            if self._est(345) != 1 and self._est(362) != 1:
+                val = self.oldecombo[target] * 0.6
+                self.oldecombo[target] -= val
+                self.espcomp[target] += val
+                self.ecombo[target] = math.sqrt(
+                    max(self.oldecombo[target], 0)) / 10.0
+                self.enodamage[target] *= 2
+                self.enodamagecomp[target] *= 2
+                if self.devotion:            # 祭礼光环：多沉默一回合
+                    self.echenmo(target, 6)
+                    self.edebuff[target].append([6, 5, val, target, False])
+                else:
+                    self.echenmo(target, 5)
+                    self.edebuff[target].append([5, 5, val, target, False])
+            self.spcost += spc
+            return True
+
         if value == "":
             # 无参数技能（51 大治愈术 / 371 圣光治愈 / 377 亡灵召唤 …）都还没做
             raise NotImplementedError(
