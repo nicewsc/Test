@@ -104,6 +104,21 @@ def ruby_to_i(value: Any) -> int:
     return int(match.group()) if match else 0
 
 
+def ruby_to_f(value: Any) -> float:
+    """模拟 Ruby 的 `String#to_f`：宽容取前导浮点，失败给 0.0。
+
+    `"4:128:128:64".to_f == 4.0`、`"abc".to_f == 0.0`。
+    """
+    if value is None:
+        return 0.0
+    if isinstance(value, bool):
+        return float(value)
+    if isinstance(value, (int, float)):
+        return float(value)
+    match = re.match(r"^[+-]?(\d+(\.\d*)?|\.\d+)", str(value).strip())
+    return float(match.group()) if match else 0.0
+
+
 def attr_of(obj: Any, key: str, default: Any = None) -> Any:
     """从 RubyObject / dict 里取字段（去掉 `@`）。"""
     if isinstance(obj, RubyObject):
@@ -484,6 +499,8 @@ class EnemyProperty:
         value = self.estatus.get(key)
         if value is None:
             return None
+        if isinstance(value, dict):
+            return value.get(q)
         if isinstance(value, (list, tuple)):
             return value[q] if 0 <= q < len(value) else None
         return value
@@ -1166,7 +1183,10 @@ class EnemyProperty:
                     self.mturn = -1                       # 怪物夺取先手
                     skilldmg += self.magicdam(q, float(zdvalue[q][pair]))
                     self.efight[q].pop()
-                    self.efightvalue[q].pop()
+                    # Ruby 1373-1374 又是不对称 delete_at：`@efight` 先删，
+                    # 再按**删后**的 size-1 去删 `@efightvalue` → 删掉倒数第二个，
+                    # 本技能自己的参数留在末尾。eid 225 的 "750"/"900-3" 错位即此。
+                    self.efightvalue[q].pop(len(self.efight[q]) - 1)
                 elif sid == 169:                          # 1375-1388 暗影冲刺
                     raise NotImplementedError(
                         "暗影冲刺（169）行动列表未复刻：96098059:1375-1388")
@@ -2869,20 +2889,22 @@ class EnemyProperty:
                 self.oldmcombo -= float(a[2]) * self.mdecelresi
                 self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
         elif sid == 61:                       # 392-406 火焰爆轰
-            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            # 参数可能只有一段（efightvalue 不对称删除后会串到别的技能的参数），
+            # Ruby 对 nil 调 to_i 给 0，这里用 svi 宽容取段
+            b = self.efightvalue[q][self.eturn[q]]
             if self.ecanattack[q] < 1:
                 self.ecanattack[q] = 1
             if self._est(233) is not None:
                 self._est_set(233, None)
                 if self._est(398) is True:
-                    self.edamage -= 0.03 * int(a[0]) * (1.2 ** first)
+                    self.edamage -= 0.03 * svi(b) * (1.2 ** first)
                 if self.ebkb[q] == 0:
-                    self.exuanyun(q, int(a[1]))
+                    self.exuanyun(q, svi(b, 1))
                     self.ehp[q] -= self.backlashdam(
-                        q, 0.15 * int(a[0]) * (1.2 ** first))
+                        q, 0.15 * svi(b) * (1.2 ** first))
             else:
-                self.mxuanyun(int(a[1]))
-                skilldmg += self.magicdam(q, int(a[0]) * (1.2 ** first))
+                self.mxuanyun(svi(b, 1))
+                skilldmg += self.magicdam(q, svi(b) * (1.2 ** first))
         elif sid == 79:                       # 477-487 法力虚空
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             if self._est(233) is not None:
@@ -3157,6 +3179,61 @@ class EnemyProperty:
                     self.afterevent.append([19, 2 * val])
             if self.have_skill(q, 142):       # 毒素烙印（样本无 142）
                 raise NotImplementedError("毒素烙印（142）未复刻：65115778:1558-1575")
+        elif sid == 60:                       # 373-391 嗜血术（按怪上攻速+吸血）
+            buffs = self._est(60)
+            if buffs is None:
+                buffs = {}
+                self._est_set(60, buffs)
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            i = svi(fv, 2)
+            # 目标已死或已经带过嗜血术 → 顺延到下一个同类技能（Ruby 373-382）
+            while self.ehp[i] <= 0 or self._est_q(60, i) is not None:
+                self.eturn[q] += 1
+                nxt = (self.efight[q][self.eturn[q]]
+                       if self.eturn[q] < len(self.efight[q]) else None)
+                if nxt != 60:
+                    break
+                fv = str(self.efightvalue[q][self.eturn[q]])
+                i = svi(fv, 2)
+            nxt = (self.efight[q][self.eturn[q]]
+                   if self.eturn[q] < len(self.efight[q]) else None)
+            if nxt != 60:
+                if nxt is not None:
+                    self.enemy_skill(q, 1)    # 让位给下一个技能（Ruby 384）
+            else:
+                if self.ecanattack[q] < 1:
+                    self.ecanattack[q] = 1
+                self.oldecombo[i] += svi(fv, 0)
+                self.ecombo[i] = math.sqrt(max(self.oldecombo[i], 0)) / 10.0
+                self.evampire[i] += ruby_to_f(sv(fv, 1)) / 100.0
+                buffs[i] = 0                  # 0 表示已带（Ruby 用 != nil 判断）
+        elif sid == 87:                       # 598-616 霜冻护甲（按怪加护盾+降攻速）
+            buffs = self._est(87)
+            if buffs is None:
+                buffs = {}
+                self._est_set(87, buffs)
+            fv = str(self.efightvalue[q][self.eturn[q]])
+            i = svi(fv, 2)
+            while self.ehp[i] <= 0 or self._est_q(87, i) is not None:
+                self.eturn[q] += 1
+                nxt = (self.efight[q][self.eturn[q]]
+                       if self.eturn[q] < len(self.efight[q]) else None)
+                if nxt != 87:
+                    break
+                fv = str(self.efightvalue[q][self.eturn[q]])
+                i = svi(fv, 2)
+            nxt = (self.efight[q][self.eturn[q]]
+                   if self.eturn[q] < len(self.efight[q]) else None)
+            if nxt != 87:
+                if nxt is not None:
+                    self.enemy_skill(q, 1)    # Ruby 609
+            else:
+                if self.ecanattack[q] < 1:
+                    self.ecanattack[q] = 1
+                self.oldeshield[i] += svi(fv, 0)
+                self.oldeshieldcomp[i] -= svi(fv, 0)
+                self.eshield[i] = self.actor.rshield(self.oldeshield[i])
+                buffs[i] = svi(fv, 1)         # 攻速削减值，mturn_combo_ok 用
         else:
             raise NotImplementedError(
                 "怪物主动技能 %d 未复刻：65115778:46-1734" % sid)
@@ -3829,9 +3906,9 @@ class EnemyProperty:
 
     def mturn_combo_ok(self, i: int) -> float:
         mcombo = self.mcombo
-        est87 = self._est(87)
-        if est87 is not None:
-            raise NotImplementedError("攻速 debuff estatus87 未复刻：5552905:1375-1377")
+        est87 = self._est_q(87, i)
+        if est87 is not None:                 # 5552905:1375-1377 霜冻护甲减速
+            mcombo = math.sqrt(max(self.oldmcombo - est87, 0)) / 10.0
         if self.mequip_has(84):
             mcombo = max(mcombo, 1)
         elif self.mequip_has(137):
