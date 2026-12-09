@@ -2736,6 +2736,33 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 44:                       # 65115778:778-820 法力燃烧
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            val2 = ruby_to_i(a[0]) if a else 0
+            mult = ruby_to_i(a[1]) if len(a) > 1 else 0
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * val2 * mult
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * val2 * mult)
+            else:
+                if (self.summon0 is None and self.summon1 is None
+                        and self.summon2 is None and self.summon3 is None):
+                    val = min(self.actor.sp - self.spcost, val2)
+                    if self.have_skill(q, 63) and val > 0:
+                        value = val * mult / 2.0
+                        self.ehp[self.rtarget] += self.erecover(self.rtarget, value)
+                        if self.check_player_nec():
+                            self.edamage -= 3 * (
+                                self.erecover2(self.rtarget, value)
+                                - self.erecover(self.rtarget, value))
+                    self.spcost += val
+                    skilldmg += self.magicdam(q, (val2 - val) * mult)
+                else:
+                    skilldmg += self.summon_injured(
+                        self.magicdam(q, val2 * mult))
+                    self.check_sumalive()
         elif sid == 62:                       # 65115778:758-776 引燃
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             if self._est(233) is not None:          # 回音坚盾
@@ -3684,6 +3711,20 @@ class EnemyProperty:
             value = 0
         if self._est(48) is not None and self._est_q(48, q) is not None:
             value -= self._est_q(48, q)          # 5552905:1811 幽冥剧毒压制回复
+        return value
+
+    def erecover2(self, q: int, value: float) -> float:
+        """`5552905:3627` 克莱拉：和 `erecover` 几乎一样，少了幽冥剧毒那一步。"""
+        if self._est(273) is not None:
+            raise NotImplementedError("estatus273 未复刻：5552905:3628-3630")
+        if self.mequip_has(161):
+            value *= 0.5
+        if self.mequip_has(197):
+            value *= 0.6
+        if self._est(537) is not None:
+            raise NotImplementedError("estatus537 未复刻：5552905:3636-3638")
+        if value < 0:
+            value = 0.0
         return value
 
     def mcleardebuff(self) -> None:
