@@ -2736,6 +2736,27 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 62:                       # 65115778:758-776 引燃
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 \
+                        and self._est(362) != 1:
+                    self.oldecombo[q] -= float(a[1] if len(a) > 1 else 0)
+                    self.espcomp[q] += float(a[1] if len(a) > 1 else 0)
+                    self.ecombo[q] = math.sqrt(
+                        max(self.oldecombo[q], 0)) / 10.0
+                    self.edebuff[q].append(
+                        [int(a[2]) if len(a) > 2 else 0,
+                         self.efight[q][self.eturn[q]],
+                         self.efightvalue[q][self.eturn[q]], q, False])
+            else:
+                self.mdebuff.append(
+                    [int(a[2]) if len(a) > 2 else 0,
+                     self.efight[q][self.eturn[q]],
+                     self.efightvalue[q][self.eturn[q]], q])
+                self.oldmcombo -= float(a[1] if len(a) > 1 else 0) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
         elif sid == 93:                       # 65115778:1308-1318 极寒领域
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             first = int(a[0]) if a else 0
