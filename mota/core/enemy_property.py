@@ -49,6 +49,16 @@ ENABLE_SUPSKILL_EFFECTS = False
 _SUPPORT_SKIPPED: set = set()
 
 
+# `65115778:5143` ecleardebuff 的 51 个 case id。不在这里的 debuff
+# （如 5 沉默 / 6 祭礼沉默）**没有逐回合效果**，Ruby 的 case 直接落空。
+EDEBUFF_WITH_TURN_EFFECT = frozenset({
+    398, 530, 385, 394, 527, 542, 543, 10, 62, 106, 22, 47, 76, 89, 97,
+    98, 243, 355, 80, 93, 230, 186, 363, 120, 143, 145, 148, 164, 171,
+    172, 183, 365, 199, 200, 206, 209, 216, 340, 231, 362, 237, 257, 258,
+    275, 279, 285, 306, 312, 313, 314, 346, 345, 321, 323,
+})
+
+
 def rshield(a: float) -> float:
     """`Game_Actor#rshield`（★主角面板属性.rb:1914）：把护甲值转成减伤系数。
 
@@ -3219,6 +3229,9 @@ class EnemyProperty:
                             self.ecanattack[q] = 0
                         self.edizzy[q] = 0
             else:
+                if i[1] not in EDEBUFF_WITH_TURN_EFFECT:
+                    # Ruby 的 case 落空 = 没有逐回合效果（如 5 沉默 / 6 祭礼沉默）
+                    continue
                 raise NotImplementedError(
                     "edebuff %r 的逐回合效果未复刻：65115778:2618-3327" % (i[1],))
         # 65115778:3296-3319 尾部：buff34/腾焰斗篷（样本恒无效果）；
