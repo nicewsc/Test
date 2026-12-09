@@ -4059,7 +4059,32 @@ class EnemyProperty:
                 skilldmg += self.summon_injured(
                     self.magicdam(i[3], float(str(i[2]))))
                 self.check_sumalive()
-            elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77):
+            elif i[1] == 89:                  # 37263335 冰封禁制：每回合冰伤
+                skilldmg += self.summon_injured(
+                    self.magicdam(i[3], ruby_to_f(sv(i[2], 1))))
+                self.check_sumalive()
+            elif i[1] == 90:                  # 37263335 极寒之触：被打后追加伤害
+                qq = i[3]
+                if self.ehp[qq] > 0 and self.eatked:
+                    a = str(i[2]).split("-")
+                    jhzc = 1.0
+                    if self._var(226) != 0 and self._v226(24) >= 1:  # 万邪不侵
+                        jhzc *= 1 - 0.05 * self._v226(24)
+                    if self._no_summon():
+                        skilldmg += self.magicdam(qq, jhzc * ruby_to_f(sv(i[2], 1))) \
+                            * self.ecombo[qq]
+                    else:
+                        skilldmg += self.summon_injured(
+                            self.magicdam(qq, ruby_to_f(sv(i[2], 1)))
+                            * self.ecombo[qq])
+                        self.check_sumalive()
+                    self.oldmcombo -= jhzc * self.ecombo[qq] * ruby_to_i(sv(i[2], 2)) \
+                        * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77, 88):
+                # 88 冰霜新星的逐回合效果在 Ruby mcleardebuff 里**没有 case**
+                # （只有 89 和 90 有），case 落空 = 无操作；它的到期还原在
+                # player_end_debuff 的 when 88。
                 pass
             else:
                 raise NotImplementedError(
@@ -4153,7 +4178,18 @@ class EnemyProperty:
             epoxie_a = self.epoxie[a] if a < len(self.epoxie) else None
             if epoxie_a is not True:
                 self.evampire[a] -= float(str(i[2]).split("-")[2]) / 100.0
-        elif sid in (2, 3, 4, 5, 6, 7, 9, 85, 88, 89, 106, 111,
+        elif sid in (89, 106):  # 37263335:1945-1946 冰封禁制/阳炎之索 到期还原命中
+            self.mmisszero -= 1
+        elif sid == 88:         # 37263335:1927-1936 冰霜新星 到期还原攻速/命中
+            a = str(i[2]).split("-")
+            self.oldmcombo += ruby_to_i(sv(i[2], 2)) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            if ruby_to_i(sv(i[2], 3)) * self.mdecelresi >= 100:
+                self.mmisszero -= 1
+            else:
+                self.mmiss = 1 - (1 - self.mmiss) / (
+                    1 - ruby_to_f(sv(i[2], 3)) * self.mdecelresi / 100.0)
+        elif sid in (2, 3, 4, 5, 6, 7, 9, 85, 111,
                      116, 120, 126, 140, 197, 202, 230, 233, 234, 265, 282,
                      292, 307, 311, 328, 330, 351, 387, 392, 398, 516, 517,
                      523, 524, 525, 526, 528, 529, 531, 532, 533, 538, 539,
