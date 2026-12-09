@@ -2777,6 +2777,14 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 34:                       # 65115778:816-820 驱逐
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+            value = ruby_to_i(self.efightvalue[q][self.eturn[q]])
+            self.edebuff[q].append(
+                [value, self.efight[q][self.eturn[q]], 0, q, True])
+            if self.ebkb[q] != 1 and self._est(317) is None:
+                self.ebkb[q] = 2                 # 不覆盖真实魔免
         elif sid == 84:                       # 65115778:1082-1146 死亡
             # 按「生命值的尾零个数」判断是否触发额外伤害
             if self.ecanattack[q] < 1:
