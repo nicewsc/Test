@@ -3533,6 +3533,67 @@ class EnemyProperty:
                         if self.ecanattack[q] == -1:
                             self.ecanattack[q] = 0
                         self.edizzy[q] = 0
+            elif i[1] == 93:                  # 99761 极寒领域（蓄力）
+                if self.ecanattack[q] == 0:
+                    self.ecanattack[q] = -1
+                if self.ecanspell[q] >= 0:
+                    i[0] = 0                  # 蓄力中断
+                    self.oldmcombo += ruby_to_i(sv(i[3], 1)) * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    self.eskill_break(q)
+                    count = ruby_to_i(sv(i[3], 3))
+                    for _ in range(count):
+                        self.efight[q].insert(self.eturn[q] + 1, 0)
+                        self.efightvalue[q].insert(self.eturn[q] + 1, "")
+                    self.ecanspell[q] = count
+                    self.ecanattack[q] = count
+                else:
+                    skilldmg += self.summon_injured(
+                        self.magicdam(q, ruby_to_f(sv(i[3], 2))))
+                    self.check_sumalive()
+                    if i[0] == 0:
+                        self.oldmcombo += ruby_to_i(sv(i[3], 1)) * self.mdecelresi
+                        self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                        self.ecanspell[q] = 0
+                        if self.ecanattack[q] == -1:
+                            self.ecanattack[q] = 0
+                        self.edizzy[q] = 0
+            elif i[1] == 120:                 # 104454 地震（蓄力）
+                if self.ecanattack[q] == 0:
+                    self.ecanattack[q] = -1
+                if self.ecanspell[q] >= 0:
+                    i[0] = 0                  # 蓄力中断
+                    self.eskill_break(q)
+                else:
+                    if i[0] == 0:
+                        self.mdebuff.append([
+                            ruby_to_i(sv(i[3], 1)),
+                            self.efight[q][self.eturn[q]],
+                            sv(i[3], 3) + "-" + sv(i[3], 4) + "-" + sv(i[3], 2), q])
+                        self.oldmcombo -= ruby_to_i(sv(i[3], 2)) * self.mdecelresi
+                        self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                        self.mmisszero += 1
+                        self.ecanspell[q] = 0
+                        if self.ecanattack[q] == -1:
+                            self.ecanattack[q] = 0
+                        self.edizzy[q] = 0
+            elif i[1] == 230:                 # 100638 阴邪凝视（蓄力）
+                if self.ecanattack[q] == 0:
+                    self.ecanattack[q] = -1
+                if self.ecanspell[q] >= 0:
+                    i[0] = 0                  # 蓄力中断
+                    self.ehp[q] -= self.backlashdam(q, ruby_to_i(sv(i[3], 2)))
+                    self.eskill_break(q)
+                else:
+                    val2 = ruby_to_f(sv(i[3], 1)) / 100.0 \
+                        * (self.actor.sp - self.spcost) * self.mmagicdef[1]
+                    val = min(self.actor.sp - self.spcost, val2)
+                    self.spcost += val        # 削蓝
+                    if i[0] == 0:
+                        self.ecanspell[q] = 0
+                        if self.ecanattack[q] == -1:
+                            self.ecanattack[q] = 0
+                        self.edizzy[q] = 0
             else:
                 if i[1] not in EDEBUFF_WITH_TURN_EFFECT:
                     # Ruby 的 case 落空 = 没有逐回合效果（如 5 沉默 / 6 祭礼沉默）
@@ -4138,6 +4199,18 @@ class EnemyProperty:
                     self.oldmcombo -= jhzc * self.ecombo[qq] * ruby_to_i(sv(i[2], 2)) \
                         * self.mdecelresi
                     self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            elif i[1] == 120:                 # 37263335 地震：每回合递增伤害
+                a = str(i[2]).split("-")
+                self.summon0 = None
+                self.summon1 = None
+                self.summon2 = None
+                self.summon3 = None
+                qq = self.magicdam(i[3], ruby_to_i(sv(i[2], 0)))
+                # Ruby 会就地改写这个 debuff 的参数（伤害每回合涨 a[1]%）
+                i[2] = str(int(ruby_to_i(sv(i[2], 0))
+                              * (1 + ruby_to_f(sv(i[2], 1)) / 100.0))) \
+                    + "-" + sv(i[2], 1) + "-" + sv(i[2], 2)
+                skilldmg += qq
             elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77, 88):
                 # 88 冰霜新星的逐回合效果在 Ruby mcleardebuff 里**没有 case**
                 # （只有 89 和 90 有），case 落空 = 无操作；它的到期还原在
@@ -4246,8 +4319,13 @@ class EnemyProperty:
             else:
                 self.mmiss = 1 - (1 - self.mmiss) / (
                     1 - ruby_to_f(sv(i[2], 3)) * self.mdecelresi / 100.0)
+        elif sid == 120:        # 37263335 地震 到期还原攻速/命中
+            a = str(i[2]).split("-")
+            self.oldmcombo += ruby_to_i(sv(i[2], 2)) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            self.mmisszero -= 1
         elif sid in (2, 3, 4, 5, 6, 7, 9, 85, 111,
-                     116, 120, 126, 140, 197, 202, 230, 233, 234, 265, 282,
+                     116, 126, 140, 197, 202, 230, 233, 234, 265, 282,
                      292, 307, 311, 328, 330, 351, 387, 392, 398, 516, 517,
                      523, 524, 525, 526, 528, 529, 531, 532, 533, 538, 539,
                      540, 541):
