@@ -145,6 +145,35 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         因为拿到的参数是错的。60 已回退。
    下一步：用 Ruby 单独跑 battle_init，打印排序前后的 zdskill/zdvalue/zdnum 三数组。
 
+· ✅ （2026-12-09）覆盖率 93.1% → 95.8%（5102 → 5250 / 5480）
+   本轮补完：昏睡红茶 var232 / 引燃 62 / 法力燃烧 44（+erecover2）/
+   灵魂燃烧 163 / 死亡 84 / 驱逐 34 / 雪葬系列 229·242·273·335·336·357（105 行）
+   两个基础设施修复：
+     · _skill_description 的 BOM 截断（Ruby 按字节跳 3，Python 按字符跳 3，
+       把「本回合不攻击」吃成「合不攻击」）
+     · ecleardebuff 里「不在 51 个 case 里」的 debuff 不再 raise（Ruby 的 case 落空）
+   踩过的坑：雪葬技能名 `雪葬☆Lv1|4:128:128:64`，Ruby 的 .to_f 宽容取 4.0，
+   Python 的 float() 会因冒号报错（覆盖率一度崩到 92%，修好后 95.8%）
+
+· 🔴 （2026-12-09）未解：efight 与 efightvalue 的错位（卡住 60/87，共 122 次）
+   现象：eid 225（狱炎魔导师，cover_motaSave280）Ruby 给出
+        efight=[[61,60]]  但  efightvalue=[["750","120-15-0"]]
+        "750" 是技能 24 的参数（name 第 2 段），61 的应是 "900-3"（第 4 段）
+   已排除：
+     · kk 推进次数（Ruby 每个 scope 只推一次；写成两次会越界）
+     · zdvalue 的 push 与 zdskill 配对（697-707 行是配对的）
+     · 冒泡排序（713-737 三个数组都交换了）
+     · 不对称 delete_at（长度实测相等：efight_len=[2] efightvalue_len=[2]）
+     · 24 被「先手技能」提前处理（先手段 2233-2300 没动 zdskill）
+   卡在哪：按代码推导 efightvalue[0] 应该是 "900-3"，但 Ruby 实际是 "750"，
+        说明 zdvalue 构建/排序的真实顺序与源码字面逻辑不一致
+   下一步：用 TracePoint 抓 battle_init 的局部变量（zdskill/zdvalue/zdnum）。
+        已试过但没跑通：battle_ref 用 eval 加载脚本，t.path 是
+        `script_<索引>_<脚本名>`，且 attrs_mode 分支下 File.write 没执行，
+        需要重新确认 trace 代码插入的位置（在 attrs_row 之前）
+   影响：60 嗜血术（111 次）和 87 霜冻护甲（11 次）拿错参数，
+        实现后 gold 出现 4 条 turncount 差异，所以都已回退
+
 · ⬜ 下一步（core 侧，2026-12-08 夜修正为「按全局频次」排序）
    排序依据是 coverage_scan 的 5454 次计算，不是「当前地图看到什么」：
    ① 60 嗜血术（111 次，全局最大；实现过但回退，eturn 推进逻辑不对）
