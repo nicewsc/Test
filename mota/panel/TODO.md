@@ -199,12 +199,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
             eid 232/235        偏差 14~30%
       已排除：mmiss / mmisszero / oldmcombo 的中间量与 Ruby 一致；
               support_skill2 误报（已修）；efightvalue 的 split 越界（已修）
-      待查（可疑点，按顺序）：
-        · 33 洗礼里 have_skill(q,3) 的分支（扣血 vs 回血）
-        · 67 绝望光环修改 mmagicdef[1] 的时机（是否在 shield 之前）
-        · _ehavebuff 的语义（我按「edebuff 里有 kind」判断，Ruby 可能还有
-          「efight 里还有这条技能」的条件）
-        · eremove_debuff（我按「只保留 e[4] is True 的条目」实现）
+      根因已确认（2026-12-09 15:5x）：
+        差异全在 35（退化光环）和 67（绝望光环），不是 33 洗礼。
+        35/67 在 Ruby 的 pushsup（68781466:850-875）有「额外全局副作用」，
+        独立于 supskill 列表：
+          · 35 退化 → tuihua1（攻速削弱量）+ tuihua2（闪避削弱量）
+          · 67 绝望 → juewang（护甲削弱）+ juewang1（魔抗削弱）
+        消费点（Ruby）：
+          · tuihua1 → combo=[actor.atkspeed-tuihua1,0].max
+                       （52163835:115 / 4982038:661）
+          · tuihua2 → mmiss=1-miss*(1-tuihua2)（68087074:1097）
+          · juewang  → prshield(shield-juewang)
+                       （5552905:4811 / 68087074:1095/1107/1117）
+          · juewang1 → dam*(a[1]+juewang1)*mofadec（5552905:4799）
+        Python 现状：_build_supskill 里 35/67 只设 tuihua_flag/juewang_flag
+        布尔标记且没被消费；四个数值完全没实现。
+        修复方向：① 照抄 pushsup 850-875 算四个数值；② 在玩家攻速/闪避/
+        护甲/魔抗的消费点减去它们。
       收尾时开关要改回 False（除非 gold 全绿）
 
    ② panel 灰度切换（阶段 1 四个条件已满足）
