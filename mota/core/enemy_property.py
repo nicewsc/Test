@@ -3319,9 +3319,18 @@ class EnemyProperty:
             self.edecdamage[q] -= self.actor.str * 100
             self.edecdamagecomp[q] += self.actor.str * 100
             self._est_set(76, None)
+        elif sid == 5:                  # 灵魂燃烧结束（163 挂的）
+            self.oldecombo[q] += i[2]
+            self.espcomp[q] -= i[2]
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+            self.enodamage[q] /= 2
+            self.enodamagecomp[q] /= 2
+        elif sid == 6:                  # 缴械伤害加深结束
+            self.enodamage[q] /= 1.5
+            self.enodamagecomp[q] /= 1.5
         elif sid in (70, 80):
             pass                        # Ruby case 无此分支 → 无操作
-        elif sid in (2, 3, 4, 5, 6, 195, 7, 8, 9, 10, 62, 15, 58, 25, 34,
+        elif sid in (2, 3, 4, 195, 7, 8, 9, 10, 62, 15, 58, 25, 34,
                      88, 89, 106, 134, 140, 146, 148, 164, 166, 206, 231,
                      362, 285, 345, 180, 218, 225, 337, 357, 373, 242, 273,
                      537, 293, 299, 302, 323, 365, 392, 393):
