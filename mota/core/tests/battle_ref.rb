@@ -585,7 +585,11 @@ module BattleRef
       'elist' => raw.call('@elist'),
       'evlist' => raw.call('@evlist'),
       'kind' => pick.call('@kind'),
-      'bkb' => pick.call('@ebkb')
+      'bkb' => pick.call('@ebkb'),
+      # 行动列表（调试用）：看 efight 和 efightvalue 是否一一对应
+      'efight' => raw.call('@efight'),
+      'efightvalue' => raw.call('@efightvalue'),
+      'scopes' => ($enemies_skills[eid] || []).map { |x| $data_skills[x].scope }
     }
   end
 
