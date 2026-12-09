@@ -891,7 +891,7 @@ class EnemyProperty:
         )
         implemented_passives = (
             4, 5, 6, 9, 13, 14, 18, 21, 31, 32, 45, 46, 54, 55, 68,
-            72, 153, 203, 223, 280,
+            72, 86, 153, 203, 223, 280,
         )
         for q in range(n):
             self.edebuff[q] = []
@@ -3440,6 +3440,12 @@ class EnemyProperty:
             return
         if sid == 6:  # 79368735:21-22 闪避
             self.emiss[q] *= 1 - float(self.eskill[q][sid]) / 100
+            return
+        if sid == 86:  # 79368735 暗夜猎影：增攻 + 加攻速 + 降闪避
+            self.ea[q] *= 1 + float(a[0]) / 100.0
+            self.oldecombo[q] += int(a[1])
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+            self.emiss[q] *= 1 - float(a[2]) / 100.0
             return
         if sid == 9:  # 79368735:23-37 领主光环
             b = 1 - float(a[0]) / 100.0
