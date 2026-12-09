@@ -186,11 +186,12 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
    剩余 3 次：技能 48 的 name.split(':')[2] 越界（Ruby 自身也崩，保留报错）
 
 · ⬜ 下一步（core 侧，2026-12-09 下午更新）
-   ① calc_service 补写 dsh_mobexact.txt（切 core 的必要条件，否则 live.py 停在旧值）
-   ② panel 侧把 DSH_CALC_ENGINE 切到 core 灰度跑（-2 已能识别）
+   ① ~~calc_service 补写 dsh_mobexact.txt~~ ✅ 已完成（7b3ed1a，18 项测试）
+      每个 eid 取第一条请求（=当前装备）写 `eid|nowin|sp|dmg`，与 CALC 一致
+   ② panel 侧把 DSH_CALC_ENGINE 切到 core 灰度跑（-2 已能识别，随时可回滚）
    ③ 支援技能效果（9 个 case 已写，12 条 gold 差异待查，开关默认关）
-   ④ 跨地图的运行时数据（character_name / x / y 现在能按 page 条件算了，
-      但跨图时 events 还是原地图的）
+   ④ 跨地图的运行时坐标（character_name 已能按 page 条件算，但跨图时
+      events 坐标还是原地图的）
 
 · ⬜ 全游戏覆盖率现状（2026-12-09 14:41 实测）
    5480 次计算：ok 5477（99.9%） / raise 3（0.1%）
