@@ -291,6 +291,11 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
     def step_self_switches() -> None:
         self_switches = _find_object(sections, "Game_SelfSwitches")
         self_data = _attr(self_switches, "data")
+        if not isinstance(self_data, dict) and len(sections) > 2:
+            # 有些存档把 `$game_self_switches` 直接存成普通 Hash（游戏脚本把它
+            # 换成了 Hash），按类名找不到；存档的分段位置固定，第 3 段一定是它。
+            if isinstance(sections[2], RubyHash):
+                self_data = sections[2]
         if isinstance(self_data, dict):
             result["self_switches"] = [
                 [getattr(k, "value", k), v] for k, v in self_data.items()

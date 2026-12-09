@@ -127,10 +127,18 @@ class TestProcessRequest(unittest.TestCase):
         self.assertEqual(req["passive"], "1")
 
     def test_unimplemented_returns_minus_one(self):
-        """未实现机制仍返回 -1（panel 侧只认 -1；-2 会被当成正常伤害）。"""
-        from mota.core.calc_service import process_request as pr
-        # 256 带精气光环（91），必然 NotImplementedError
-        row = pr(self.state, "256|150,147,140,145,8,8|6|1")
+        """未实现机制仍返回 -1（panel 侧只认 -1；-2 会被当成正常伤害）。
+
+        用 mock 强制抛 NotImplementedError——真实缺口会随覆盖率推进而消失，
+        直接绑某个 eid 的测试会过时（原来用 256 的精气光环 91，现已实现）。
+        """
+        from unittest import mock
+
+        from mota.core.enemy_property import EnemyProperty
+
+        with mock.patch.object(EnemyProperty, "cal_enemy",
+                               side_effect=NotImplementedError("测试用未实现机制")):
+            row = process_request(self.state, "203|150,147,140,145,8,8|6|1")
         cols = row.split("|")
         self.assertEqual(cols[3], "-1")
         self.assertEqual(cols[4], "-1")

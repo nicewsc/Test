@@ -1376,6 +1376,72 @@ class EnemyProperty:
 
     # ------ battle_init 内部工具
 
+    def _page_conditions_met(self, cond: Any, evid: int) -> bool:
+        """`Game_Event#conditions_met?`：page 的三个条件 + 独立开关。"""
+        if attr_of(cond, "switch1_valid", False) \
+                and not self.state.switch(ruby_to_i(attr_of(cond, "switch1_id", 0))):
+            return False
+        if attr_of(cond, "switch2_valid", False) \
+                and not self.state.switch(ruby_to_i(attr_of(cond, "switch2_id", 0))):
+            return False
+        if attr_of(cond, "variable_valid", False):
+            var_id = ruby_to_i(attr_of(cond, "variable_id", 0))
+            if ruby_to_i(self.state.var(var_id, 0)) \
+                    < ruby_to_i(attr_of(cond, "variable_value", 0)):
+                return False
+        if attr_of(cond, "self_switch_valid", False):
+            ch = attr_of(cond, "self_switch_ch", "A")
+            key = [self.state.map_id, evid, ch]
+            found = False
+            for k, v in (self.state.self_switches or []):
+                if list(k) == key and v is True:
+                    found = True
+                    break
+            if not found:
+                return False
+        return True
+
+    def _event_character_name(self, ev: Any, evid: int) -> str:
+        """`Game_Event#character_name`：最后一个条件成立的 page 的 graphic 名。"""
+        pages = attr_of(ev, "pages", None) or []
+        for page in reversed(pages):
+            cond = attr_of(page, "condition")
+            if cond is None or self._page_conditions_met(cond, evid):
+                graphic = attr_of(page, "graphic")
+                name = attr_of(graphic, "character_name", "") if graphic is not None else ""
+                return name if isinstance(name, str) else str(name)
+        return ""
+
+    def echo_strike_count(self) -> int:
+        """`65115778:216-223` 回音击的事件计数。
+
+        Ruby 遍历 `$game_map.events`：`character_name != "" &&
+        !name.include?("EV") && x >= 5`。character_name 是当前 page 的
+        graphic（page 条件只看开关/变量/独立开关，存档里都有），x 优先用
+        世界快照里的运行时坐标，没有就用地图静态坐标。
+        """
+        events = self.state.map_events or {}
+        runtime = self.state.events or {}
+        count = 0
+        for evid, ev in events.items():
+            if self._event_character_name(ev, evid) == "":
+                continue
+            name = attr_of(ev, "name", "") or ""
+            if "EV" in str(name):
+                continue
+            x = None
+            rt = runtime.get(evid)
+            if rt is not None:
+                if isinstance(rt, dict):
+                    x = rt.get("@x")
+                else:
+                    x = attr_of(rt, "x")
+            if x is None:
+                x = attr_of(ev, "x", 0)
+            if ruby_to_i(x) >= 5:
+                count += 1
+        return count
+
     def _evlist_at(self, q: int) -> Any:
         """`@evlist[q]`：scope5 展开后 evlist 不会跟着变长，越界视为 nil。"""
         return self.evlist[q] if 0 <= q < len(self.evlist) else None
@@ -3039,6 +3105,20 @@ class EnemyProperty:
                 if rate and int(value) % rate == 0:
                     skilldmg += self.magicdam0(
                         q, self.actor.maxhp * third / 100.0)
+        elif sid == 40:                       # 65115778:211-226 回音击
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1       # 自我缴械
+            a = self.echo_strike_count()
+            val = ruby_to_i(self.efightvalue[q][self.eturn[q]])
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * val * a
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * val * a)
+            else:
+                skilldmg += self.summon_injured(self.magicdam(q, val * a))
+                self.check_sumalive()
         elif sid == 44:                       # 65115778:778-820 法力燃烧
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             val2 = ruby_to_i(a[0]) if a else 0

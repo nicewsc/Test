@@ -418,6 +418,13 @@ def export_save(path)
     party_ids = list.map { |a| a.is_a?(Object) && a.respond_to?(:instance_variable_get) ? attr(a, 'actor_id') : a } if list.is_a?(Array)
   end
 
+  # `$game_self_switches` 在有的存档里被游戏脚本替换成普通 Hash，
+  # 此时按类名找不到对象；存档分段位置固定，第 3 段就是它。
+  self_data = self_switches ? attr(self_switches, 'data') : nil
+  if !self_data.is_a?(Hash) && sections.size > 2 && sections[2].is_a?(Hash)
+    self_data = sections[2]
+  end
+
   {
     'source' => path,
     'kind' => 'save',
@@ -431,7 +438,7 @@ def export_save(path)
     'equips' => equips ? norm(equips) : nil,
     'variables' => variables ? norm(attr(variables, 'data')) : nil,
     'switches' => switches ? norm(attr(switches, 'data')) : nil,
-    'self_switches' => self_switches ? as_pairs(attr(self_switches, 'data')) : nil,
+    'self_switches' => self_data ? as_pairs(self_data) : nil,
     'items' => party ? as_pairs(attr(party, 'items')) : nil,
     'weapons' => party ? as_pairs(attr(party, 'weapons')) : nil,
     'armors' => party ? as_pairs(attr(party, 'armors')) : nil,

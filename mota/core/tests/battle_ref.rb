@@ -74,6 +74,37 @@ module BattleRef
     $stderr.puts("[warn] #{tag}: #{e.class}: #{e.message}")
   end
 
+  # DSH_ECHO_COUNT=1：打印回音击的事件计数明细（调试用）
+  def echo_count_debug
+    return unless ENV['DSH_ECHO_COUNT']
+    return if $game_map.nil? || $game_map.events.nil?
+    focus = ENV['DSH_ECHO_EV']
+    if focus
+      ev = $game_map.events[focus.to_i]
+      if ev
+        $stderr.puts("  [echo] focus ev=#{focus} name=#{ev.name.inspect} x=#{ev.x} char=#{ev.character_name.inspect}")
+        ev.event.pages.each_with_index do |pg, idx|
+          c = pg.condition
+          $stderr.puts(format("    page%d graphic=%s sw1=%s/%s sw2=%s/%s var=%s/%s/%s self=%s/%s",
+                              idx, pg.graphic.character_name.inspect,
+                              c.switch1_valid, c.switch1_id,
+                              c.switch2_valid, c.switch2_id,
+                              c.variable_valid, c.variable_id, c.variable_value,
+                              c.self_switch_valid, c.self_switch_ch))
+        end
+      end
+      return
+    end
+    n = 0
+    $game_map.events.each do |id, ev|
+      ok = ev.character_name != "" && !ev.name.include?("EV") && ev.x >= 5
+      n += 1 if ok
+      $stderr.puts(format("  [echo] ev=%s x=%s name=%s char=%s -> %s",
+                          id, ev.x, ev.name.inspect, ev.character_name.inspect, ok))
+    end
+    $stderr.puts("  [echo] total=#{n} events=#{$game_map.events.size}")
+  end
+
   # -------------------------------------------------------------------------
   # 最小 JSON 编码（只覆盖本程序用到的类型，避免依赖 json gem 的告警）
   # -------------------------------------------------------------------------
@@ -353,6 +384,7 @@ module BattleRef
       rescue StandardError
       end
       log("WORLD map=#{map_id} (snapshot map=#{data[:map_id].inspect}) ev=#{$game_map.events.nil? ? 'nil' : $game_map.events.size}")
+      echo_count_debug
     rescue StandardError => e
       # calc_server2 也是吞掉这个异常继续跑（例如灯光脚本对 nil events 报错）
       note_err('MAP', e)
@@ -483,6 +515,7 @@ module BattleRef
     begin
       $game_map.setup(map_id)
       log("SAVE map=#{map_id} ev=#{$game_map.events.nil? ? 'nil' : $game_map.events.size}")
+      echo_count_debug
     rescue StandardError => e
       note_err('MAP', e)
     end
