@@ -34,15 +34,20 @@ panel 侧只要把「启动 Game.exe」换成「启动本服务」，协议一�
 
     <eid>|<事件id>|<装备组合>|<伤害>|<耗蓝>|<技能tag>
 
-心跳 `calc_heartbeat.txt`：每轮写一个时间戳。
+`dsh_mobexact.txt`（每个 eid 一条，取该 eid 的第一条请求 = 当前装备）:
+
+    <eid>|<nowin>|<耗蓝>|<伤害>
+
+心跳 `calc_heartbeat.txt`：每轮写一个时间戳（空闲时也每 5 秒写）。
 
 ## 当前支持范围
 
 - 装备组合 + 槽位数 + 事件 id                    全支持
-- 技能 tag  空 / `n`                             支持
-- 技能 tag  `s<id>` / `k<槽>_<id>` / `c<12值>`    暂不支持（原样回显，结果记 -1）
-- 被动 0/1（开关 69/206）                        暂不支持（同上）
-- 地图 id                                       暂不支持（用快照自带的地图）
+- 技能 tag（n / s<id> / k<槽>_<id> / c<12值>）    全支持
+- 被动切换（第 7 字段，0/1 和 >200）              支持
+- 跨地图（静态事件表 + page 条件还原事件名）        支持
+- 充能覆盖（第 8）/ var 覆盖（第 9）               暂不支持（记 -1）
+- 支援技能效果                                    默认关闭（带支援的怪记 -1）
 
 不支持的组合写 `-1`（CALC 对异常也是这么处理），panel 会记黑名单，不会算错。
 （曾试过用 -2 区分「未实现」和「真异常」，但 panel 侧还没加 -2 的判断，
@@ -69,6 +74,7 @@ IO_DEFAULT = os.environ.get("DSH_IO_DIR") or os.path.join(
 REQ = "calc_req.txt"
 RESP = "calc_resp.txt"
 BEAT = "calc_heartbeat.txt"
+EXACT = "dsh_mobexact.txt"
 WORLD = "dsh_world.bin"
 LOG = "core_calc_log.txt"
 
@@ -240,8 +246,14 @@ def restore_passive(state: State, token) -> None:
         state.set_switch(206, old[1])
 
 
-def process_request(state: State, line: str) -> str:
-    """算一行请求，返回响应行（不支持的组合记 -1）。"""
+def process_request(state: State, line: str,
+                    exact: list | None = None) -> str:
+    """算一行请求，返回响应行（不支持的组合记 -1）。
+
+    `exact` 不为 None 时，把「当前装备」这一行的 (eid, nowin, spcost, damage)
+    追加进去——`serve()` 用它写 `dsh_mobexact.txt`（CALC 也是顺手写这个文件，
+    panel 的 live.py 靠它显示「当前伤害」）。
+    """
     req = parse_line(line)
     if req is None:
         return ""
@@ -250,7 +262,9 @@ def process_request(state: State, line: str) -> str:
     equip_text = ",".join(str(x) for x in req["equips"])
     tag = req["tag"]
 
-    def reply(damage, spcost):
+    def reply(damage, spcost, nw=-1):
+        if exact is not None:
+            exact.append((eid, nw, spcost, damage))
         # 与 CALC 的响应列一致：eid|evid|装备|伤害|耗蓝|tag
         return "%d|%d|%s|%s|%s|%s" % (eid, req["evid"], equip_text,
                                        damage, spcost, tag)
@@ -285,7 +299,7 @@ def process_request(state: State, line: str) -> str:
         prop = EnemyProperty(state, eid, req["evid"], battlesw=True,
                              actor=actor_view(actor))
         prop.cal_enemy()
-        return reply(prop.got_damage(), prop.got_spcost())
+        return reply(prop.got_damage(), prop.got_spcost(), prop.got_nowin())
     except NotImplementedError as exc:
         # 未实现的机制（如回音击）：CALC 对异常也是记 -1。
         # 注意：曾改成 -2 想和真异常区分，但 panel 侧目前所有判断都是
@@ -382,8 +396,9 @@ def serve(io_dir: str | None = None, once: bool = False,
                 continue
 
         out = []
+        exact_rows: list[tuple[int, int, int, int]] = []
         for line in lines:
-            row = process_request(state, line)
+            row = process_request(state, line, exact=exact_rows)
             if row:
                 out.append(row)
 
@@ -392,6 +407,20 @@ def serve(io_dir: str | None = None, once: bool = False,
                 f.write("\n".join(out) + ("\n" if out else ""))
         except OSError as exc:
             _log(io_dir, "写响应失败：%r" % (exc,))
+        # dsh_mobexact.txt：每个 eid 只留第一条（= 当前装备那一条），
+        # 和 CALC 的 first_flag 语义一致；格式 eid|nowin|sp|dmg
+        first: dict[int, tuple[int, int, int]] = {}
+        for eid, nw, sp, dmg in exact_rows:
+            if eid not in first:
+                first[eid] = (nw, sp, dmg)
+        if first:
+            try:
+                with open(os.path.join(io_dir, EXACT), "w",
+                          encoding="utf-8", newline="\n") as f:
+                    f.write("\n".join("%d|%d|%d|%d" % (eid, v[0], v[1], v[2])
+                                      for eid, v in first.items()))
+            except OSError as exc:
+                _log(io_dir, "写 dsh_mobexact 失败：%r" % (exc,))
         try:
             with open(beat_path, "w", encoding="ascii") as f:
                 f.write("%.0f\n" % time.time())

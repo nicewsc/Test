@@ -182,6 +182,23 @@ class TestServe(unittest.TestCase):
         """--once 且没有请求时直接返回。"""
         self.assertEqual(serve(self.io, once=True), 0)
 
+    def test_writes_mobexact(self):
+        """每个 eid 只写第一条（当前装备），格式 eid|nowin|sp|dmg。"""
+        self._write_req("2", [
+            "203|150,147,140,145,8,8|6|38",
+            "203|150,147,140,145,8,50|6|38",   # 同一 eid 的第二条应被忽略
+            "227|150,147,140,145,8,8|6|1",
+        ])
+        self.assertEqual(serve(self.io, once=True), 0)
+        rows = open(os.path.join(self.io, "dsh_mobexact.txt"),
+                    encoding="utf-8").read().strip().splitlines()
+        self.assertEqual(len(rows), 2)          # 2 个 eid，而不是 3 条请求
+        self.assertEqual([r.split("|")[0] for r in rows], ["203", "227"])
+        for row in rows:
+            self.assertEqual(len(row.split("|")), 4)
+        first = rows[0].split("|")
+        self.assertEqual(first[1:], ["0", "-16", "295445"])  # nowin|sp|dmg
+
 
 def main() -> int:
     loader = unittest.TestLoader()
