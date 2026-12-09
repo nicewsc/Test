@@ -2363,13 +2363,119 @@ class EnemyProperty:
             return True
 
         if sid in (229, 242, 273, 335, 336, 357):
-            # 1337-1521 雪葬/冰花祭舞系列。整段包在 `if $tuihua==false &&
-            # $game_switches[206]`（真红血脉）里——开关关着时**连蓝都不扣**，
-            # 整个技能无操作。实测 140 个存档的 switch206 全是关的。
-            if not self._switch(206):
+            # 75381327:1378-1521 雪葬/冰花祭舞系列。
+            # 前半段（蓝耗、伤害系数）无条件执行；真正出手包在
+            # `if $tuihua==false && $game_switches[206]` 里。
+            a0 = float(a[0]) if a else 0.0
+            spc = self.rmcost(ruby_to_i(a[1]) if len(a) > 1 else 0)
+            damage = a0
+            name_parts = str(attr_of(self.state.skill(sid), "name", "")).split("|")
+            # 名字形如 `雪葬☆Lv1|4:128:128:64`，Ruby 用 `.to_f` 取前缀 4.0，
+            # Python 的 float() 会因冒号报错，所以走宽容解析。
+            plus = self.actor.magicpower * (
+                float(ruby_to_i(name_parts[1])) if len(name_parts) > 1 else 0.0)
+            if sid in (273, 336):                # 虚灵之刃/慧光/邪恶镰刀 改 plus
+                if self.mequip_has(184):
+                    plus = 0.5 * self.actor.str * self.mcomboini
+                elif self.mequip_has(183):
+                    plus = min(self.actor.str * self.mcomboini, 2000000)
+                elif self.mequip_has(191):
+                    plus = self.actor.str * self.mcomboini * self.actor.power2 / 4000.0
+            damage += plus
+            daco = 1.0
+            bsjn = 1.0
+            if self.mskillcount == 2:
+                damage *= 1.3
+                self.mskillcount = -1
+                bsjn = 1.3
+            if self.mequip_has(169) and self._v226(20) > 0:
+                daco += self._var_elem(181, 169) * self._v226(20) * 0.0002
+            elif self.mequip_has(55) and self._v226(20) > 0:
+                daco += self._var_elem(181, 55) * self._v226(20) * 0.0002
+            if (self.mequip_has(124) or self.mequip_has(125)) and self.mequip_has(186):
+                if self.actor.check_buff(26):
+                    daco += min(0.03 * self._var_elem(181, 186), 1.5)
+                else:
+                    daco += min(0.015 * self._var_elem(181, 186), 0.75)
+            elif (self.mequip_has(124) or self.mequip_has(125)) and self.mequip_has(67):
+                if self.actor.check_buff(26):
+                    if self.mequip_has(125):
+                        daco += min(0.03 * self._var_elem(181, 67), 3.0)
+                    if self.mequip_has(124):
+                        daco += min(0.03 * self._var_elem(181, 67), 1.5)
+                else:
+                    if self.mequip_has(125):
+                        daco += min(0.015 * self._var_elem(181, 67), 1.5)
+                    if self.mequip_has(124):
+                        daco += min(0.015 * self._var_elem(181, 67), 0.75)
+
+            if not (not self._tuihua() and self._switch(206)):
+                return True                      # 真红血脉关着：整个技能无操作
+
+            target = self.is_bkb(self.rtarget)
+            if target >= len(self.ebkb):
                 return True
-            raise NotImplementedError(
-                "雪葬系列 %d（switch206 开启）未复刻：75381327:1378-1521" % sid)
+            if self.ebkb[target] == 1:
+                return True
+            if self.ebkb[target] > 0:
+                return False
+            if self.have_skill(target, 338):     # 圣光之躯
+                return True
+            if self._v226(4) is not None and self._v226(4) >= 1:   # 百无禁忌
+                if spc > self.actor.sp - self.spcost                         and not self.actor.check_buff(46):
+                    self.afterevent.append([13, 12 - self._v226(4)])
+                    spc = 0.0
+            if self.spcost + spc * first > self.actor.sp:
+                return True
+            if self.mequip_has(75):              # 玲珑心
+                daco += 0.03 * self.actor.power3 / 100.0
+            if self.mequip_has(172):             # 纷争面纱
+                daco += min(0.05 * self.actor.power3 / 100.0, 0.5)
+
+            for i in range(len(self.elist)):
+                if self.ebkb[i] > 0:
+                    continue
+                if self.ehp[i] <= 0:
+                    continue
+                ayzj = 1.0
+                if self._v226(31) >= 1:          # 暗影之境-潮
+                    ayzj += 0.05 + self._v226(31) * 0.05
+                tdam = self.emagicdam(i, daco * damage * ayzj)
+                if self.magicvp > 0:
+                    self.edamage -= self.magicvp * min(tdam, self.ehp[i])
+                self.ehp[i] -= tdam
+                if self.mequip_has(75) and self.ehp[i] > 0:   # 回响
+                    tdam2 = self.mrealdam(
+                        i, self.emagicdam2(i, 0.12 * self.ehp[i]))
+                    if self.magicvp > 0:
+                        self.edamage -= self.magicvp * min(tdam2, self.ehp[i])
+                    self.ehp[i] -= tdam2
+                if self.mequip_has(32):          # 冰霜聚能
+                    scale = 0.4 if self._switch(183) else 1.0
+                    for eid, var_id in ((186, 186), (67, 67)):
+                        if self.mequip_has(eid):
+                            self.ehp[i] -= self.mrealdam(
+                                i, self.mskillphydam(
+                                    i, scale * bsjn * self.emaxhp
+                                    * min(self._var_elem(181, var_id), 50) / 550.0))
+                if self.mequip_has(29):          # 能源之岚
+                    self.ehp[i] -= self.mrealdam(
+                        i, self.mskillphydam(i, bsjn * self.emaxhp * 0.15))
+                if self._est(345) != 1 and self._est(362) != 1:
+                    turns = ruby_to_i(a[2] if len(a) > 2 else 0)
+                    if self.devotion:            # 祭礼光环：多晕一回合
+                        self.exuanyun(i, turns + 1)
+                        if self._var(371) == 2:  # 法术领悟
+                            self.ed[i] *= 0.9
+                            self.edebuff[i].append([10, 357, 0, i, False])
+                    else:
+                        self.exuanyun(i, turns)
+                        if self._var(371) == 2:
+                            self.ed[i] *= 0.9
+                            self.edebuff[i].append([8, 357, 0, i, False])
+            self.spcost += spc
+            return True
+
 
         raise NotImplementedError(
             "玩家主动技能 %d 未复刻：75381327:34-1847" % sid)
