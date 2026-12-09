@@ -891,8 +891,13 @@ class EnemyProperty:
         )
         implemented_passives = (
             4, 5, 6, 9, 13, 14, 18, 21, 31, 32, 45, 46, 54, 55, 68,
-            72, 86, 153, 203, 223, 280,
+            72, 153, 203, 223, 280,
         )
+        # 96098059:1471-1477：暗夜猎影只在「夜晚」生效。
+        # $ymjl 由夜幕降临（技能 296，68781466:719-723）置 1；
+        # $game_map.effect_surface.alpha 是地图色调，快照里没有，按 0 处理。
+        has_ymjl = any(self.have_skill(i, 296) for i in range(n))
+
         for q in range(n):
             self.edebuff[q] = []
             self.firstmiss[q] = 0
@@ -918,6 +923,13 @@ class EnemyProperty:
                     # 破甲熔炎（96098059:825-827）：只登记 debuff，
                     # 叠层在 first_attack_debuff（65115778:1981-2017）
                     self.edebuff[q].append([999, 70, 0, q])
+                    continue
+                if sid == 86:
+                    # 暗夜猎影：只在夜晚且没装银月之晶时生效
+                    if has_ymjl and not self.mequip_has(198):
+                        if not self.mequip_has(29):
+                            self.mturn = -1
+                        self.enemy_new_pass(q, 86)
                     continue
                 if sid in implemented_passives:
                     self.enemy_new_pass(q, sid)
