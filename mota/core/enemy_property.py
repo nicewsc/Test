@@ -555,9 +555,13 @@ class EnemyProperty:
         if not os.path.exists(path):
             raise NotImplementedError(
                 "Monster.Load 需要 %s（1212556:889-897），文件不存在" % path)
-        with open(path, encoding="utf-8") as handle:
+        # Ruby 1.8 的 `[3, size-3]` 是按**字节**跳过 UTF-8 BOM（3 字节）；
+        # Python 若用 `text[3:]` 会跳过 3 个**字符**（BOM + 2 个汉字），
+        # 导致描述少两个字（实测「本回合不攻击」被吃成「合不攻击」）。
+        # 用 utf-8-sig 让解码器去掉 BOM，不再截断。
+        with open(path, encoding="utf-8-sig") as handle:
             text = handle.read()
-        return text[3:]
+        return text
 
     # ------------------------------------------------------------ battle_init
 
@@ -779,7 +783,7 @@ class EnemyProperty:
                 desc = self._skill_description(sid)
                 has_v = "\\v" in desc
                 if scope == 5:
-                    # 96098059:323-327：注册阶段 scope5 只推进 kk，不登记技能。
+                    # 96098059:645-653：scope5 只推进 kk，不登记技能。
                     # （通灵召唤/小队等的 elist 展开在 battle_init 开头已做，
                     #   见 _expand_summon_teams。）
                     if has_v:

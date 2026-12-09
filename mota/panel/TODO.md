@@ -128,6 +128,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
    · 87 霜冻护甲 / 60 嗜血术 → gold 出现 7 条 turncount 差异，eturn 推进逻辑不对
    · 91 精气光环 → 实现后整张地图全崩（冒出「玩家主动技能 85」），原因未查
 
+· ✅ （2026-12-09）修 _skill_description 的 BOM 截断
+   Ruby 1.8 的 `[3, size-3]` 按**字节**跳过 UTF-8 BOM（3 字节）；
+   Python 用 `text[3:]` 会跳 3 个**字符**（BOM + 2 个汉字），
+   实测「本回合不攻击」被吃成「合不攻击」。
+   改用 `encoding="utf-8-sig"` + 不截断。gold 零回归。
+
+· 🔶 （2026-12-09）发现但未解的疑点：efight 与 efightvalue 疑似错位
+   复现：eid 225（狱炎魔导师）在 cover_motaSave280 里，
+   Ruby trace 给出 `efight=[[61, 60]]` 但 `efightvalue=[["750", "120-15-0"]]`。
+   "750" 是技能 24 的参数（name 第 2 段），"900-3" 才是 61 的（第 4 段）。
+   Python 侧按 kk 逻辑算出来是 '900-3'（和 Ruby 的 "750" 不符）。
+   已排除：kk 推进次数（Ruby 每个 scope 只推一次，我一度误改成两次导致越界）；
+           zdvalue 的 push 与 zdskill 配对；冒泡排序三个数组都交换了。
+   影响：技能 60 嗜血术实现后 gold 出现 4 条 turncount 差异（44 vs 37 等），
+        因为拿到的参数是错的。60 已回退。
+   下一步：用 Ruby 单独跑 battle_init，打印排序前后的 zdskill/zdvalue/zdnum 三数组。
+
 · ⬜ 下一步（core 侧，2026-12-08 夜修正为「按全局频次」排序）
    排序依据是 coverage_scan 的 5454 次计算，不是「当前地图看到什么」：
    ① 60 嗜血术（111 次，全局最大；实现过但回退，eturn 推进逻辑不对）
