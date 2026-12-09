@@ -1081,8 +1081,22 @@ class EnemyProperty:
         self.map_dam()
         self._build_supskill()      # 68781466:815-965 支援技能列表
         self.support_skill(zdskill, zdvalue)
-        if self._v232():
-            raise NotImplementedError("昏睡红茶（var232）未复刻：96098059:1323-1333")
+        # 96098059:1323-1333 昏睡红茶：var232 里如果有 15 号效果，
+        # 开局眩晕玩家 min(j[2], 20) 回合（firstxiwa 为真时免疫）。
+        var232 = self._var(232)
+        if var232:
+            for entry in var232:
+                try:
+                    if int(entry[0]) != 15:
+                        continue
+                    turns = min(int(entry[2]), 20)
+                except (TypeError, ValueError, IndexError):
+                    continue
+                self._est_set(265, 1)
+                if not self.firstxiwa:
+                    self.mxuanyun(turns)
+                self._est_set(265, None)
+                break
 
         mzmcheck = bool(self.mequip_has(29) and not self.firstdizzy)
         if mzmcheck:
