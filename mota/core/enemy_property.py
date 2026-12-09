@@ -1337,10 +1337,42 @@ class EnemyProperty:
             raise NotImplementedError("诡计之雾破隐未复刻：96098059:1826-1830")
         if self._v226(33) >= 5:               # 96098059:1831-1833 鸿蒙仙体
             self.afterevent.append([105, 0])
-        for eid in (188, 194, 136, 155, 193, 128):
+        for eid in (188, 194, 136, 193, 128):
             if self.mequip_has(eid):
                 raise NotImplementedError(
                     "破隐/否决装备 %d 未复刻：96098059:1834-1945" % eid)
+        # 96098059:1866-1920 破隐一击（微光披风 155）
+        if self.actor.check_buff(7) and self.mturn >= 0 and not self.firstdizzy:
+            if not (self.firstmiss[self.rtarget] >= 1
+                    and self.emisszero[self.rtarget] < 1
+                    and self._est(209) is None):
+                if self.mequip_has(155):
+                    vcs = min(int(5 + self.actor.power2 / 100), 10)
+                    savema = self.ma
+                    self.ma = min(self.ma, 1800000)
+                    self._add_edamage(self.counterskill2(self.rtarget))
+                    dam = min(
+                        self.mrealdam(
+                            self.rtarget,
+                            vcs * (self.mturn_damage(self.rtarget)
+                                   - self.mtd_extra(self.rtarget))),
+                        self.ehp[self.rtarget])
+                    self.ehp[self.rtarget] -= dam
+                    if self.mvampire > 0:       # 技能吸血
+                        self.edamage -= self.mrecover2(self.mvampire * dam)
+                    if self.mequip_has(180) or self.mequip_has(201):
+                        self._est_set(180, 1)   # 生命偷盗
+                        self.edamage -= self.mrecover2(min(
+                            self.mrealdam(
+                                self.rtarget,
+                                vcs * self.mtd_steal(self.rtarget)),
+                            self.ehp[self.rtarget]))
+                        self._est_set(180, None)
+                    self.ehp[self.rtarget] -= self.mrealdam(
+                        self.rtarget, vcs * self.mtd_extra(self.rtarget))
+                    self.ma = savema
+                    if self.ehp[self.rtarget] <= 0:
+                        self.enemy_dead(self.rtarget)
 
     # ------ battle_init 内部工具
 
@@ -3857,6 +3889,25 @@ class EnemyProperty:
         if self._est(398) is True and dam > 0:
             dam = min(dam, 0.01 * self.mmaxhp)
         return dam
+
+    def untouchable(self, target: int) -> None:
+        """`96098059:67410` Untouchable：给所有带技能 312 的怪挂攻速 debuff。"""
+        for q in range(len(self.elist)):
+            if not self.got_p_val(self.elist[q], 312):
+                continue
+            raw = self.eskill[q].get(312)
+            if self._est(312) is None and self.ehp[q] > 0:
+                self._est_set(312, True)
+                self.edebuff[q].append([ruby_to_i(sv(raw, 1)), 312,
+                                        ruby_to_i(sv(raw, 0)), q])
+                self.oldmcombo -= ruby_to_i(sv(raw, 0)) * self.mdecelresi
+                self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+
+    def counterskill2(self, i: int) -> float:
+        """`65115778:3687`：反击伤害 + Untouchable。"""
+        d = self.counterskill(i)
+        self.untouchable(i)
+        return d
 
     def counterskill(self, i: int) -> float:
         """`65115778_怪物技能.rb:1769`。已实现 75（反击）/82（攻击反噬）。"""
