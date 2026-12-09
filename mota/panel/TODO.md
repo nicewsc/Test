@@ -185,15 +185,35 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
    现状：跨存档 342/342 全对、test_cover 172/0/2、10 个套件全绿
    剩余 3 次：技能 48 的 name.split(':')[2] 越界（Ruby 自身也崩，保留报错）
 
-· ⬜ 下一步（core 侧，2026-12-09 下午更新）
-   ① ~~calc_service 补写 dsh_mobexact.txt~~ ✅ 已完成（7b3ed1a，18 项测试）
-      每个 eid 取第一条请求（=当前装备）写 `eid|nowin|sp|dmg`，与 CALC 一致
-   ② panel 侧把 DSH_CALC_ENGINE 切到 core 灰度跑（-2 已能识别，随时可回滚）
-   ③ 支援技能效果（9 个 case 已写，12 条 gold 差异待查，开关默认关）
-   ④ 跨地图的运行时坐标（character_name 已能按 page 条件算，但跨图时
-      events 坐标还是原地图的）
+· ⬜ 下一步（core 侧，2026-12-09 14:50 收尾版，明天从这里开始）
+   ⓪ 已推送：675e4f7（今天 9 个提交全部同步到 origin/main）
 
-· ⬜ 全游戏覆盖率现状（2026-12-09 14:41 实测）
+   ① 支援技能效果（唯一还没开的功能开关，优先级最高）
+      ENABLE_SUPSKILL_EFFECTS=False（enemy_property.py:44）
+      9 个 case 已写：33 洗礼 / 34 驱逐 / 35 退化 / 67 绝望 / 92 奥术 /
+                    148 活体护甲 / 156 禁魔 / 332 月之祝福 / 345 天国恩赐
+      复现：把开关临时改 True → python mota/core/tests/test_cover.py
+            会出现 12 条差异（174 条里）+ 7 条（342 条里），集中在
+            eid 187（67 绝望）1237528 vs 739615
+            eid 196（35 退化） 961711 vs 556479
+            eid 232/235        偏差 14~30%
+      已排除：mmiss / mmisszero / oldmcombo 的中间量与 Ruby 一致；
+              support_skill2 误报（已修）；efightvalue 的 split 越界（已修）
+      待查（可疑点，按顺序）：
+        · 33 洗礼里 have_skill(q,3) 的分支（扣血 vs 回血）
+        · 67 绝望光环修改 mmagicdef[1] 的时机（是否在 shield 之前）
+        · _ehavebuff 的语义（我按「edebuff 里有 kind」判断，Ruby 可能还有
+          「efight 里还有这条技能」的条件）
+        · eremove_debuff（我按「只保留 e[4] is True 的条目」实现）
+      收尾时开关要改回 False（除非 gold 全绿）
+
+   ② panel 灰度切换（阶段 1 四个条件已满足）
+      DSH_CALC_ENGINE=core 跑一天，出问题改回 ruby
+
+   ③ 充能覆盖（第 8 字段）/ var 覆盖（第 9 字段）——面板用得多不多待确认
+   ④ 跨地图的运行时坐标（character_name 已能算，坐标还是原地图的）
+
+· ⬜ 全游戏覆盖率现状（2026-12-09 14:45 实测）
    5480 次计算：ok 5477（99.9%） / raise 3（0.1%）
    剩余全部是「技能 48 名称越界」，Ruby 参考也算不出（保留 raise）
 ```
