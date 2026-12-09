@@ -3087,6 +3087,34 @@ class EnemyProperty:
                      self.efightvalue[q][self.eturn[q]], q])
                 self.oldmcombo -= float(a[1] if len(a) > 1 else 0) * self.mdecelresi
                 self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+        elif sid == 98:                       # 65115778:733 寒冬诅咒
+            fv = self.efightvalue[q][self.eturn[q]]
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    self.exuanyun(q, ruby_to_i(sv(fv, 0)))
+                    self.edebuff[q].append(
+                        [ruby_to_i(sv(fv, 0)), self.efight[q][self.eturn[q]],
+                         fv, q, False])
+            else:
+                if not self.mequip_has(194):
+                    self.mdebuff.append(
+                        [ruby_to_i(sv(fv, 0)), self.efight[q][self.eturn[q]],
+                         fv, q])
+                    self.mxuanyun(ruby_to_i(sv(fv, 0)))
+        elif sid == 97:                       # 65115778:908 严寒灼烧
+            fv = self.efightvalue[q][self.eturn[q]]
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 and self._est(362) != 1:
+                    self.edebuff[q].append(
+                        [ruby_to_i(sv(fv, 0)), self.efight[q][self.eturn[q]],
+                         fv, q, False])
+            else:
+                if self._no_summon():
+                    self.mdebuff.append(
+                        [ruby_to_i(sv(fv, 0)), self.efight[q][self.eturn[q]],
+                         fv, q])
         elif sid == 93:                       # 65115778:1308-1318 极寒领域
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             first = int(a[0]) if a else 0
@@ -4250,6 +4278,27 @@ class EnemyProperty:
                     self.oldmcombo -= jhzc * self.ecombo[qq] * ruby_to_i(sv(i[2], 2)) \
                         * self.mdecelresi
                     self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            elif i[1] == 98:                  # 37263335 寒冬诅咒：双倍攻速的额外一击
+                combo = math.sqrt(max(self.oldmcombo * 2, 0)) / 10.0
+                if self.mequip_has(84):
+                    combo = max(combo, 1)
+                elif self.mequip_has(137):
+                    combo = max(combo, 2)
+                elif self.mequip_has(115):
+                    combo = max(combo, 3)
+                if not self.check_player_ghost() \
+                        and self.mcanspell > 0 and self.mcanattack > 0:
+                    skilldmg += self.eholydam0(
+                        self.mshield * self.mphysicaldef
+                        * max(self.ma - self.md, 0)
+                        * self.mhitrate * self.mcrit * combo)
+            elif i[1] == 97:                  # 37263335 严寒灼烧：按已损生命扣血
+                if self._no_summon():
+                    qq = i[3]
+                    if self.ehp[qq] > 0 and self.eatked:
+                        skilldmg += self.eholydam(
+                            (self.mhp - self.edamage)
+                            * ruby_to_f(sv(i[2], 1)) / 100.0)
             elif i[1] == 120:                 # 37263335 地震：每回合递增伤害
                 a = str(i[2]).split("-")
                 self.summon0 = None
