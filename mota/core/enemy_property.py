@@ -192,7 +192,7 @@ class ActorView:
         "armorbreak", "atkspeed", "hprecover", "sprecover", "shield",
         "hitrate", "miss", "defence", "magicdef", "skilldam",
         "decelresi", "all_skill", "base_str", "magicpower",
-        "power2", "power3",
+        "power1", "power2", "power3", "skillminus",
     )
 
     def __init__(self, data: dict | None = None, ruby_obj: Any = None) -> None:
@@ -215,6 +215,9 @@ class ActorView:
         if item in self._data:
             return self._data[item]
         # 没提供的字段按 Ruby 的默认语义给 0 / 空数组，避免 AttributeError 到处炸
+        if item == "skillminus":
+            # Ruby 的 skillminus 以 1 为基准；缺省给 0 会让所有技能蓝耗变 0
+            return 1.0
         return 0 if item not in ("equip_id", "skills", "states", "states_turn", "name",
                                  "all_skill") else (
             "" if item == "name" else []
@@ -940,6 +943,14 @@ class EnemyProperty:
                     # 破甲熔炎（96098059:825-827）：只登记 debuff，
                     # 叠层在 first_attack_debuff（65115778:1981-2017）
                     self.edebuff[q].append([999, 70, 0, q])
+                    continue
+                if sid == 378:
+                    # 恶魔狂热（96098059:1464-1470）：开局自伤换属性
+                    # hp *= 1 - a[2]/100；幻象（emirror 非 nil）不生效
+                    mirror = self.emirror[q] if q < len(self.emirror) else None
+                    if mirror is None and (self.ehp[q] > 0 or self._est(312) is True):
+                        self.ehp[q] *= 1 - ruby_to_f(
+                            sv(self.eskill[q][378], 2)) / 100.0
                     continue
                 if sid == 86:
                     # 暗夜猎影：只在夜晚且没装银月之晶时生效
@@ -1699,14 +1710,49 @@ class EnemyProperty:
                         self.edebuff[q].append([ruby_to_i(a[1]), 345, q, a, True])
 
     def support_skill2(self, zdskill, zdvalue) -> None:
-        """`65115778_怪物技能.rb:2075`：精气光环（91）单独处理。
+        """`65115778_怪物技能.rb:2075-2118`：精气光环（91）单独处理。
 
-        只有 `$supskill` 里真的有 91 才需要做事；否则直接返回。
-        效果还没复刻，命中 91 时明确报错（否则会算错）。
+        91 的效果是把每只怪的行动列表整体重复 a 次（a = 技能参数）；
+        全局只触发一次（`@estatus[91]` 守卫）。注意 153（破法）/188/194
+        会让它整段跳过。
         """
-        if not any(int(e[0]) == 91 for e in self.supskill):
+        if not self.supskill:
             return
-        raise NotImplementedError("精气光环（91）效果未复刻：65115778:2075")
+        savesk: dict = {}
+        for item in self.supskill:
+            sid = int(item[0])
+            val = item[1]
+            sw = True
+            skill = self.state.skill(sid)
+            if attr_of(skill, "scope", 0) == 2 and savesk.get(sid) is None:
+                for q in range(len(self.elist)):
+                    for j in range(len(zdskill[q])):
+                        if zdskill[q][j] == sid and str(zdvalue[q][j]) == str(val):
+                            savesk[sid] = True
+                            sw = False
+                            break
+                    if not sw:
+                        break
+            if not sw:
+                continue
+            if sid != 91:                       # 其它支援技能走 support_skill
+                continue
+            if self._est(91) is not None:
+                continue
+            self._est_set(91, True)
+            a = ruby_to_i(val)
+            for q in range(len(self.elist)):
+                if self.mequip_has(153) \
+                        and attr_of(self.enemy_data(q), "dex", 0) <= 998:
+                    break
+                if self.mequip_has(188) or self.mequip_has(194):
+                    break
+                if self.efight[q] != [0]:
+                    s1 = list(self.efight[q])
+                    s2 = list(self.efightvalue[q])
+                    for _ in range(a - 1):
+                        self.efight[q] += s1
+                        self.efightvalue[q] += s2
 
     # ------------------------------------------------------------------ 取数
 
@@ -3018,6 +3064,17 @@ class EnemyProperty:
             self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
             self.ecanspell[q] = -1
             if self.ecanattack[q] < first:
+                self.ecanattack[q] = -1
+            self.edizzy[q] = -1
+        elif sid in (120, 230):               # 蓄力：地震 / 阴邪凝视
+            # 65115778：@edebuff 时长分别是 a[0]+1（地震）和 a[0]（阴邪凝视），
+            # 缴械阈值同值；两者都置沉默/蓄力标记
+            val = ruby_to_i(sv(self.efightvalue[q][self.eturn[q]], 0)) \
+                + (1 if sid == 120 else 0)
+            self.edebuff[q].append([val, self.efight[q][self.eturn[q]], q,
+                                    self.efightvalue[q][self.eturn[q]]])
+            self.ecanspell[q] = -1
+            if self.ecanattack[q] < val:
                 self.ecanattack[q] = -1
             self.edizzy[q] = -1
         elif sid == 89:                       # 65115778:1279-1299 冰封禁制
