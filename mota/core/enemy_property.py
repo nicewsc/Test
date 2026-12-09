@@ -2777,6 +2777,42 @@ class EnemyProperty:
                     skilldmg += self.eholydam(
                         max((self.actor.maxsp - (self.actor.sp - self.spcost))
                             * float(a[1]), 0))
+        elif sid == 84:                       # 65115778:1082-1146 死亡
+            # 按「生命值的尾零个数」判断是否触发额外伤害
+            if self.ecanattack[q] < 1:
+                self.ecanattack[q] = 1
+
+            def _tz(text: str) -> int:
+                """数末尾 0 的个数，返回 10**count（至少 1）。"""
+                count = 0
+                for j in range(1, len(text) + 1):
+                    if text[len(text) - j] == "0":
+                        count += 1
+                    else:
+                        break
+                return 10 ** count
+
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            second = a[1] if len(a) > 1 else "0"
+            third = float(a[2]) if len(a) > 2 else 0.0
+            div = _tz(second)
+            rate = ruby_to_i(second) // div
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self._est(398) is True:
+                    self.edamage -= 0.03 * float(a[0])
+                if self.ebkb[q] == 0:
+                    self.ehp[q] -= self.backlashdam(q, 0.15 * float(a[0]))
+                    value = self.ehp[q] / div
+                    if rate and int(value) % rate == 0:
+                        self.ehp[q] -= self.backlashdam(
+                            q, 0.15 * self.emaxhp[q] * third / 100.0)
+            else:
+                skilldmg += self.magicdam0(q, float(a[0]))
+                value = self.actor.hp / div
+                if rate and int(value) % rate == 0:
+                    skilldmg += self.magicdam0(
+                        q, self.actor.maxhp * third / 100.0)
         elif sid == 44:                       # 65115778:778-820 法力燃烧
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             val2 = ruby_to_i(a[0]) if a else 0
