@@ -644,6 +644,29 @@ class EnemyProperty:
             put(index, [])
         for index in self.ENEMY_READY_RESET_ZERO:
             put(index, 0)
+        # 68781466:1617-1627：重置后再按「当前地图带对应技能的怪」重新计数。
+        # 163 亡灵协同：每只有技能 3 的怪 +1；292 机械行军：每只有技能 228 的 +1。
+        # 注意只有 world 源才走真正的 EnemyReady.refresh（通过 new_enemy 填充
+        # $floorenemies 后再计数）；save 源的 refresh_replica（448 行）直接把
+        # $floorenemies 置空、不重新填充，所以计数恒为 0。
+        count163 = count292 = 0
+        if str(self.state.source).endswith(".bin"):
+            for evid in self.state.map_events:
+                label = self.state.event_name(int(evid))
+                if not label.startswith("怪物"):
+                    continue
+                digits = "".join(ch for ch in label[2:] if ch.isdigit())
+                if not digits:
+                    continue
+                eid = int(digits)
+                skills = self.state.enemy_skills[eid] \
+                    if eid < len(self.state.enemy_skills) else []
+                if 3 in skills:
+                    count163 += 1
+                if 228 in skills:
+                    count292 += 1
+        put(163, count163)
+        put(292, count292)
         for index in self.ENEMY_READY_RESET_HASHES:
             # Ruby: `$game_variables[303]={} if $game_variables[303]==0`
             if variables[index] in (0, None):
