@@ -804,7 +804,9 @@ class EnemyProperty:
         self.mpuredef = 1
         self.mskillcount = 0
         if self._v232():
-            self.mallbuffsave = self._v232()
+            # 96098059:581：Ruby 用 `.clone`（浅拷贝），Python 必须 list()
+            # 否则后续对 var232 的原地修改会同时改到 mallbuffsave。
+            self.mallbuffsave = list(self._v232())
         self.poison = 0
         self.mcrit = 1
         self.mhitrate = actor.hitrate
@@ -984,6 +986,13 @@ class EnemyProperty:
                     continue
                 if sid in implemented_passives:
                     self.enemy_new_pass(q, sid)
+                elif sid == 239:
+                    # 96098059:1555-1559：集火号令，只有玩家有集火 buff 时才生效
+                    if self.actor.get_buff_time(12) >= 1:
+                        self.enemy_new_pass(q, 239)
+                elif sid == 252:
+                    # 96098059:1013-1017：崩裂禁锢，只登记战后事件 102
+                    self.afterevent.append([102, self.eskill[q][252]])
                 else:
                     raise NotImplementedError(
                         "怪物被动 %d 未复刻：96098059:503-978" % sid)
@@ -3816,6 +3825,11 @@ class EnemyProperty:
         if sid == 6:  # 79368735:21-22 闪避
             self.emiss[q] *= 1 - float(self.eskill[q][sid]) / 100
             return
+        if sid == 239:  # 79368735:431-439 集火号令
+            b = self.actor.get_buff_time(12)
+            self.emakedamage[q] *= 1 + float(a[0]) / 100 * b
+            self.eskilldamage[q] *= 1 + float(a[0]) / 100 * b
+            return
         if sid == 86:  # 79368735 暗夜猎影：增攻 + 加攻速 + 降闪避
             self.ea[q] *= 1 + float(a[0]) / 100.0
             self.oldecombo[q] += int(a[1])
@@ -4273,8 +4287,14 @@ class EnemyProperty:
             value *= d
         value -= self._var(192)
         value -= self.poison
-        if value < 0 and self._v232():
-            raise NotImplementedError("生命流失加成未复刻：5552905:1781-1790")
+        if value < 0:
+            # 5552905:3561-3579：生命流失加成（var232 里 kind==5 的条目）
+            v232 = self._v232()
+            if v232:
+                for j in v232:
+                    if j and j[0] == 5:
+                        value *= 1 + 0.1 * _num(j[2])
+                        break
         if self._est(528) is not None:
             return 0
         return int(value)
@@ -4599,7 +4619,9 @@ class EnemyProperty:
     def battle_end(self) -> None:
         self.turncount = max(1, self.turncount)
         if self._v232():
-            raise NotImplementedError("battle_end 的 var232 保存未复刻：5552905:767-769")
+            # 5552905:1533-1537：战斗结束把 var232 恢复成 battle_init 时的克隆
+            # （96098059:581 `@mallbuffsave = $game_variables[232].clone`）。
+            self.state.set_var(232, list(self.mallbuffsave))
 
     # ------------------------------------------------------- 伤害/恢复公式
 
