@@ -837,7 +837,7 @@ module BattleRef
                          "est233=#{t.self.instance_variable_get(:@estatus)&.dig(233).inspect} " \
                          "est398=#{t.self.instance_variable_get(:@estatus)&.dig(398).inspect} " \
                          "ebkb=#{t.self.instance_variable_get(:@ebkb).inspect} " \
-                         "mshield=#{t.self.instance_variable_get(:@mshield).inspect} " \
+                         "mshield=#{t.self.instance_variable_get(:@mshield).inspect} ma=#{t.self.instance_variable_get(:@ma).inspect} mtd_extra=#{t.self.mtd_extra(t.self.instance_variable_get(:@rtarget)) rescue nil} combo=#{t.self.mturn_combo_ok?(t.self.instance_variable_get(:@rtarget)) rescue nil} oldmcombo=#{t.self.instance_variable_get(:@oldmcombo).inspect} enodamage=#{t.self.instance_variable_get(:@enodamage).inspect} eshield=#{t.self.instance_variable_get(:@eshield).inspect} mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
                          "mphysicaldef=#{t.self.instance_variable_get(:@mphysicaldef).inspect} " \
                          "v163=#{$game_variables[163].inspect} " \
                          "vraw=#{$game_variables.instance_variable_get(:@data)&.dig(163).inspect} " \
@@ -887,6 +887,12 @@ module BattleRef
       '_turncount' => turncount,
       '_ea' => ea,
       '_ed' => ed,
+      '_est87' => (pr ? (begin; st = pr.instance_variable_get(:@estatus); st.is_a?(Hash) ? st[87] : (st[87] if st.is_a?(Array)); rescue StandardError; nil; end) : nil),
+      '_oldeshield' => (pr ? (pr.instance_variable_get(:@oldeshield) rescue nil) : nil),
+      '_eshield' => (pr ? (pr.instance_variable_get(:@eshield) rescue nil) : nil),
+      '_eatimes' => (pr ? (pr.instance_variable_get(:@eatimes) rescue nil) : nil),
+      '_etd' => (pr ? (pr.instance_variable_get(:@etd) rescue nil) : nil),
+      '_mtd' => (pr ? (pr.instance_variable_get(:@mtd) rescue nil) : nil),
       '_error' => err,
       'oldmshield' => (pr ? (pr.instance_variable_get(:@oldmshield) rescue nil) : nil),
       'mshield' => (pr ? (pr.instance_variable_get(:@mshield) rescue nil) : nil),
@@ -1283,6 +1289,12 @@ lines =
         out['oldmshield'] = row['oldmshield']
         out['mshield'] = row['mshield']
         out['mmagicdef'] = row['mmagicdef']
+        out['est87'] = row['_est87']
+        out['oldeshield'] = row['_oldeshield']
+        out['eshield'] = row['_eshield']
+        out['eatimes'] = row['_eatimes']
+        out['etd'] = row['_etd']
+        out['mtd'] = row['_mtd']
         out['supskill'] = $supskill
       end
       out['error'] = row['_error'] if row['_error']
