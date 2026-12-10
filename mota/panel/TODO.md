@@ -219,36 +219,39 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
    现状：跨存档 342/342 全对、test_cover 172/0/2、10 个套件全绿
    剩余 3 次：技能 48 的 name.split(':')[2] 越界（Ruby 自身也崩，保留报错）
 
-· ⬜ 下一步（core 侧，2026-12-09 14:50 收尾版，明天从这里开始）
-   ⓪ 已推送：675e4f7（今天 9 个提交全部同步到 origin/main）
+· ⬜ 下一步（core 侧，2026-12-10 20:20 收尾版）
 
-   ① 支援技能效果（数据通道已打通，2026-12-10）
-      ENABLE_SUPSKILL_EFFECTS=True（已改）
-      9 个 case：33 洗礼 / 34 驱逐 / 35 退化 / 67 绝望 / 92 奥术 /
-                148 活体护甲 / 156 禁魔 / 332 月之祝福 / 345 天国恩赐
-      根因（12-10 确认）：不是 Python 的实现 bug，是「Ruby 参考不完整」——
-      battle_ref 的 $supskill 来自快照 data[:supskill]，该字段恒为空，
-      所以 Ruby 参考里支援技能「从未生效」（eid 187 和 eid 203 的
-      oldmshield 都是 20，完全相同）。
-      解法（已提交 aa59d05）：
-        · state.py 读快照同目录 dsh_supskill.txt（kind<TAB>value，utf-8-sig）
-        · enemy_property.py 只用 state.supskill，不再用 _build_supskill 自建
-        · battle_ref.rb 在 EnemyReady.refresh（它会清空 $supskill）之后读
-      验证：临时快照（world_148 副本 + dsh_supskill.txt 含 35/67）
-        Ruby   damage=2124124 turncount=1170 oldmshield=6
-        Python damage=2124124 turncount=1170 oldmshield=6  完全一致
-      fixtures（无 dsh_supskill.txt）：supskill 空，和 Ruby 一致，342/342 全绿
-      待 panel：导出 helper/io/dsh_supskill.txt（双方状态 ⑤），
-              之后 pair_live 就能对拍实机支援技能。
+   ① 支援技能实机验证（9 种）—— 需要玩到对应地图
+      句芒传承 577-580      210 回溯共鸣 + 332 月之祝福
+      妖精之泉 317-320      148 活体护甲
+      中路战场 353-357      158 幽冥守卫
+      不朽山谷 339/342/343  156 禁魔
+      多兰大陆 443-459      308 梦境缠绕
+      炎煌传承 516          198 壮烈成仁
+      鵐目山脉 398/400      256 再装填
+      圣光礼拜堂 630-637    345 天国恩赐
+      （376 激光天网：eid 949 基恩修补匠，地图未知）
+      验证方式：切过去跑 python -m mota.core.tools.pair_live
 
-   ② panel 灰度切换（阶段 1 四个条件已满足）
-      DSH_CALC_ENGINE=core 跑一天，出问题改回 ruby
+   ② panel 灰度切换（阶段 1 四个条件已满足，见 handoff 路线图）
+      DSH_CALC_ENGINE=core 跑，出问题改回 ruby（协议没变）
 
-   ③ 充能覆盖（第 8 字段）/ var 覆盖（第 9 字段）——面板用得多不多待确认
-   ④ 跨地图的运行时坐标（character_name 已能算，坐标还是原地图的）
+   ③ 充能覆盖（第 8 字段）/ var 覆盖（第 9 字段）
+      panel 当前不发这两个字段，低优先级
 
-· ⬜ 全游戏覆盖率现状（2026-12-09 14:45 实测）
-   5480 次计算：ok 5477（99.9%） / raise 3（0.1%）
+   ④ 跨地图的运行时坐标
+      快照数据限制（只带当前地图 events），暂不可修
+
+   —— 以下 12-10 已完成 ——
+   ✅ 支援技能数据通道（dsh_supskill.txt，state.py + battle_ref.rb）
+   ✅ support_skill 15 个 case 全覆盖（376/198/158/210/256/308）
+   ✅ var163（亡灵协同）按源类型重新计数
+   ✅ 地图 225 的 4 个缺口（battle_end var232、生命流失、252、239）
+   ✅ enemy_end_debuff 34（驱逐取消魔免）
+   ✅ 3 张实机地图 pair_live 100%（地图 92 / 194 / 74）
+
+· ⬜ 全游戏覆盖率现状（2026-12-10 实测）
+   5561 次计算：ok 5558（99.9%） / raise 3（0.1%）
    剩余全部是「技能 48 名称越界」，Ruby 参考也算不出（保留 raise）
 ```
 
