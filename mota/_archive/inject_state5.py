@@ -204,6 +204,25 @@ module DshState
     rescue
     end
   end
+  def self.write_supskill
+    # 每行：kind<TAB>value，值里如果有制表符换成空格
+    begin
+      out = []
+      ($supskill || []).each do |it|
+        next if it == nil
+        k = it[0]
+        v = it[1]
+        extra = it[2]
+        line = k.to_s + 9.chr + v.to_s.gsub(9.chr, ' ')
+        line = line + 9.chr + extra.to_s.gsub(9.chr, ' ') if extra != nil
+        out.push(line)
+      end
+      f = File.open('helper/io/dsh_supskill.txt', 'wb')
+      f.write(out.join(10.chr))
+      f.close
+    rescue
+    end
+  end
   def self.write_resp(body)
     # 原子写：先写 .tmp 再替换，避免面板读到写了一半的响应
     begin
@@ -2122,6 +2141,16 @@ module DshState
     body += ',"armors":' + armors
     begin
       body += ',"wcount":"' + wcount + '"'
+    begin
+      _sp = []
+      ($supskill || []).each do |_it|
+        next if _it == nil
+        _sp.push('[' + _it[0].to_i.to_s + ',"' + _it[1].to_s.gsub(34.chr, '') + '"]')
+      end
+      body += ',"supskill":[' + _sp.join(',') + ']'
+    rescue
+      body += ',"supskill":[]'
+    end
     rescue
       body += ',"wcount":""'
     end
@@ -2306,6 +2335,27 @@ begin
             end
             $dsh_hunt_rec = _m
           end
+        rescue
+        end
+        _r
+      end
+    end
+  end
+rescue
+end
+
+# ---- 支援技能导出 ----
+# $supskill 由「怪物技能预处理」在 EnemyReady.refresh 里重建，
+# 早一步/晚一步读都可能读到空表。这里挂在 refresh 之后立刻落盘，
+# 让 core 侧能拿真实快照对拍（含 35 退化 / 67 绝望 等支援技能及其参数）。
+begin
+  class << EnemyReady
+    if method_defined?(:refresh) && !method_defined?(:dsh_orig_refresh)
+      alias dsh_orig_refresh refresh
+      def refresh
+        _r = dsh_orig_refresh
+        begin
+          DshState.write_supskill
         rescue
         end
         _r
