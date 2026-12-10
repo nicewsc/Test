@@ -188,36 +188,24 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
 · ⬜ 下一步（core 侧，2026-12-09 14:50 收尾版，明天从这里开始）
    ⓪ 已推送：675e4f7（今天 9 个提交全部同步到 origin/main）
 
-   ① 支援技能效果（唯一还没开的功能开关，优先级最高）
-      ENABLE_SUPSKILL_EFFECTS=False（enemy_property.py:44）
-      9 个 case 已写：33 洗礼 / 34 驱逐 / 35 退化 / 67 绝望 / 92 奥术 /
-                    148 活体护甲 / 156 禁魔 / 332 月之祝福 / 345 天国恩赐
-      复现：把开关临时改 True → python mota/core/tests/test_cover.py
-            会出现 12 条差异（174 条里）+ 7 条（342 条里），集中在
-            eid 187（67 绝望）1237528 vs 739615
-            eid 196（35 退化） 961711 vs 556479
-            eid 232/235        偏差 14~30%
-      已排除：mmiss / mmisszero / oldmcombo 的中间量与 Ruby 一致；
-              support_skill2 误报（已修）；efightvalue 的 split 越界（已修）
-       根因已确认（2026-12-10 18:2x）：
-         不是 Python 的 support_skill 实现 bug，而是「Ruby 参考不完整」。
-         排查：Python 的 support_skill 35/67 与 Ruby（65115778:2161-2197）
-         逐行一致，且 Python 的 67 正确生效（oldmshield 36→10、mmagicdef
-         0.7425→1.0425，符合公式）。
-         但 Ruby battle_ref 里支援技能「不生效」：
-           · load_world（battle_ref 312-317）从快照 data[:supskill] 读 $supskill；
-             save 源 refresh_replica（448 行）直接置空
-           · world_148.bin 和实机 dsh_world.bin 的 supskill 字段都是空 []
-           · 实测 eid 187（有 67）和 eid 203（无支援）的 oldmshield 都是 20，
-             完全相同 → 67 在 Ruby 侧从未生效
-         Python 的 _build_supskill 从 elist 自己构建 supskill（绕过快照），
-         让支援技能生效，于是和 Ruby 的「不生效」gold 产生 diff。
-         本质：快照 supskill 导出缺失的数据通道问题，不是 core 的 bug。
-         修复方向：
-           · panel 侧（注入脚本）导出 EnemyReady.refresh 之后的 $supskill
-           · 导出修好后用实机快照对拍验证 _build_supskill / support_skill
-           · core 在此之前保持 ENABLE_SUPSKILL_EFFECTS=False
-      收尾时开关要改回 False（除非 gold 全绿）
+   ① 支援技能效果（数据通道已打通，2026-12-10）
+      ENABLE_SUPSKILL_EFFECTS=True（已改）
+      9 个 case：33 洗礼 / 34 驱逐 / 35 退化 / 67 绝望 / 92 奥术 /
+                148 活体护甲 / 156 禁魔 / 332 月之祝福 / 345 天国恩赐
+      根因（12-10 确认）：不是 Python 的实现 bug，是「Ruby 参考不完整」——
+      battle_ref 的 $supskill 来自快照 data[:supskill]，该字段恒为空，
+      所以 Ruby 参考里支援技能「从未生效」（eid 187 和 eid 203 的
+      oldmshield 都是 20，完全相同）。
+      解法（已提交 aa59d05）：
+        · state.py 读快照同目录 dsh_supskill.txt（kind<TAB>value，utf-8-sig）
+        · enemy_property.py 只用 state.supskill，不再用 _build_supskill 自建
+        · battle_ref.rb 在 EnemyReady.refresh（它会清空 $supskill）之后读
+      验证：临时快照（world_148 副本 + dsh_supskill.txt 含 35/67）
+        Ruby   damage=2124124 turncount=1170 oldmshield=6
+        Python damage=2124124 turncount=1170 oldmshield=6  完全一致
+      fixtures（无 dsh_supskill.txt）：supskill 空，和 Ruby 一致，342/342 全绿
+      待 panel：导出 helper/io/dsh_supskill.txt（双方状态 ⑤），
+              之后 pair_live 就能对拍实机支援技能。
 
    ② panel 灰度切换（阶段 1 四个条件已满足）
       DSH_CALC_ENGINE=core 跑一天，出问题改回 ruby
