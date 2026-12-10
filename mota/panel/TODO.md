@@ -246,6 +246,17 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
        不是技能 85 引入的（回退后仍在），是地图 225 的别的机制，
        之前被 SKIP 掩盖。明天逐只对比 Ruby 的中间量（oldmshield/mshield/edamage）。
 
+   ①.7 279（暗影沃瑞尔，单怪）的 DIFF 根因链（2026-12-10 收尾）
+        · oldecombo: core=240（怪的 agi 初始值） vs ruby=202（减了 38）
+        · → ecombo: 1.549 vs 1.421
+        · → etd（怪每回合伤害）: 916.8 vs 841.1
+        · → eatimes: 32 vs 28
+        · → turncount: 38 vs 35
+        · → damage: 18164 vs 12576
+        已排除：ea/md/mshield/mdecdamage/emakedamage/ecrit/pmiss/mtd 全部一致
+        待查：「oldecombo 减 38」的来源（15 的 if-est233 分支 / 31 的 88×系数 / 别的）
+        和 263 是同一类问题（eatimes 差 → turncount 差 3）
+
    ①.6 玩家主动技能 85（爆破人形V1）保持 raise
        当前装备 [150,154,149,155,39,157] 会触发它 → panel 显示 -1
        实现后 pair_live 变 21 条 DIFF（但回退后仍在，说明不是它的锅）
