@@ -2541,6 +2541,18 @@ class EnemyProperty:
             return 0
         return int(sp * self.actor.skillminus * 1.000001)
 
+    def success_magic(self, spc: float) -> None:
+        """`37263335:2841`：一次成功的施法处理。
+
+        已实现 158（幽冥守卫，施法时返伤）。187/228/162/71/224/225/227/
+        189/72/120/131 等装备分支暂未复刻——当前装配不命中这些 id，
+        按「原文分支未走」跳过；遇到时再补（会在 core_calc_log 留 NOTIMPL 的
+        只可能是别的技能）。
+        """
+        v158 = self._est(158)
+        if v158 is not None:
+            self._add_edamage(self.magicdam0(self.rtarget, spc * v158))
+
     def my_skill(self, first: int = 1) -> Any:
         """`75381327_主角技能.rb:33`：玩家主动技能。
 
@@ -2610,6 +2622,13 @@ class EnemyProperty:
             self.enemy_magic_counter(target)
             self.spcost += spc
             return True
+
+        if sid in (85, 122):             # 3619-3649 爆破人形V1
+            # 12-10：实现后 pair_live（地图 225）从 SKIP 变成 21 条 DIFF，
+            # 说明 mp/延迟伤害链路里还有没对上的地方。先保持 raise，
+            # 宁可 -1 也不返回错误数值（KNOWN_DIFF_MAX=0 的红线）。
+            raise NotImplementedError(
+                "玩家主动技能 %d（爆破人形V1）未完整复刻：75381327:3619" % sid)
 
         if sid in (229, 242, 273, 335, 336, 357):
             # 75381327:1378-1521 雪葬/冰花祭舞系列。
