@@ -3651,9 +3651,12 @@ class EnemyProperty:
         elif sid == 6:                  # 缴械伤害加深结束
             self.enodamage[q] /= 1.5
             self.enodamagecomp[q] /= 1.5
+        elif sid == 34:                 # 6693-6695 驱逐：取消魔免
+            if self.ebkb[q] == 2 and self._est(317) is None:
+                self.ebkb[q] = 0
         elif sid in (70, 80):
             pass                        # Ruby case 无此分支 → 无操作
-        elif sid in (2, 3, 4, 195, 7, 8, 9, 10, 62, 15, 58, 25, 34,
+        elif sid in (2, 3, 4, 195, 7, 8, 9, 10, 62, 15, 58, 25,
                      88, 89, 106, 134, 140, 146, 148, 164, 166, 206, 231,
                      362, 285, 345, 180, 218, 225, 337, 357, 373, 242, 273,
                      537, 293, 299, 302, 323, 365, 392, 393):
