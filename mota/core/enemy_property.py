@@ -2741,6 +2741,24 @@ class EnemyProperty:
                         if self._var(371) == 2:
                             self.ed[i] *= 0.9
                             self.edebuff[i].append([8, 357, 0, i, False])
+                # 3257-3271：雪葬的怪攻速削减 + edebuff
+                # （edebuff 的 242 在 Ruby 的 ecleardebuff 里没有 case = no-op，
+                #   但 oldecombo 会真实降低怪的攻速）
+                _a3 = ruby_to_i(a[3]) if len(a) > 3 else 0
+                self.oldecombo[i] -= _a3
+                self.espcomp[i] += _a3
+                self.ecombo[i] = math.sqrt(max(self.oldecombo[i], 0)) / 10.0
+                if self.devotion:
+                    self.edebuff[i].append([6, 242, _a3, i, False])
+                else:
+                    self.edebuff[i].append([4, 242, _a3, i, False])
+            # 3225-3255：雪葬的斩杀 debuff（mdebuff 229）
+            if self._est(229) is None:
+                if self.devotion:
+                    self.mdebuff.append([6, 229, 0.12, 0, False])
+                else:
+                    self.mdebuff.append([4, 229, 0.12, 0, False])
+                self._est_set(229, True)
             self.spcost += spc
             return True
 
@@ -4497,6 +4515,11 @@ class EnemyProperty:
                               * (1 + ruby_to_f(sv(i[2], 1)) / 100.0))) \
                     + "-" + sv(i[2], 1) + "-" + sv(i[2], 2)
                 skilldmg += qq
+            elif i[1] == 229:                     # 37263335:193-199 雪葬斩杀
+                rt = self.rtarget
+                if (self.ebkb[rt] == 0 and self.ehp[rt] > 0
+                        and self.ehp[rt] / self.emaxhp[rt] < ruby_to_f(i[2])):
+                    self.ehp[rt] = 0             # 即死
             elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77, 88):
                 # 88 冰霜新星的逐回合效果在 Ruby mcleardebuff 里**没有 case**
                 # （只有 89 和 90 有），case 落空 = 无操作；它的到期还原在
