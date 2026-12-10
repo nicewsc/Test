@@ -72,6 +72,40 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-10）
+
+```
+· ✅ 支援技能数据通道打通（dsh_supskill.txt）
+   panel 侧导出 helper/io/dsh_supskill.txt（kind<TAB>value，一行一条）
+   state.py / battle_ref.rb 在 EnemyReady.refresh 之后读取
+   enemy_property.py 只用 state.supskill（不再 _build_supskill 自建，
+   避免和 Ruby 的「快照为空」产生假差异）
+   临时快照验证：Ruby 与 Python 完全一致（damage=2124124、turncount=1170）
+
+· ✅ var163（亡灵协同）修复
+   EnemyReady.refresh 重置后需要按源类型重新计数：
+   world 源遍历地图怪，save 源 refresh_replica 不填充 → 0
+   修 eid 244 的 ehp 70000 被错压成 58100（turncount 8 vs 11）
+
+· ✅ 地图 225 的 4 个缺口（18 只 raise -> 0）
+   battle_end var232 恢复（含 mallbuffsave 拷贝）、
+   生命流失加成（var232 kind 5）、怪物被动 252 崩裂禁锢、239 集火号令
+
+· ✅ enemy_end_debuff 34（驱逐取消魔免）
+   往昔之园的 39 条 SKIP 全是这一条缺失
+
+· ✅ support_skill 补 6 个（376/198/158/210/256/308）
+   从 9 个 case 扩展到 15 个（Ruby 的 14 个全覆盖，332 是额外）
+
+· ✅ 实机对拍全通
+   地图 92（33 洗礼）     34/34
+   地图 194（92/91/67）   36/36
+   地图 74（33/34/35）    42/42
+   支援技能已实机验证 6 种：33/34/35/67/91/92
+
+· ✅ 全游戏覆盖率 99.9%（5558/5561，剩 3 个 Ruby 也崩的技能名越界）
+```
+
 ## 今日已完成（2026-12-08）
 
 ```
