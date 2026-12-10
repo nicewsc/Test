@@ -62,6 +62,41 @@ def _as_list(value: Any) -> list:
     return []
 
 
+def _read_supskill_sidecar(world_path: str) -> list | None:
+    """读 world 快照同目录的 `dsh_supskill.txt`（支援技能旁路文件）。
+
+    格式（panel 侧约定，2026-12-10）：
+
+        kind<TAB>value     一行一条
+        例如  35\t50-100
+
+    返回 `[[kind, value], ...]`（和 world 快照里 supskill 的结构一致）；
+    文件不存在时返回 None（调用方保持快照里的值）。
+    """
+    path = os.path.join(os.path.dirname(os.fspath(world_path)), "dsh_supskill.txt")
+    try:
+        if not os.path.exists(path):
+            return None
+        out: list = []
+        # utf-8-sig：对面导出可能带 BOM（Windows 侧容易加），去掉再解析
+        with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            for line in handle:
+                line = line.rstrip("\r\n")
+                if not line.strip():
+                    continue
+                parts = line.split("\t")
+                if len(parts) < 2:
+                    continue
+                try:
+                    kind = int(parts[0])
+                except ValueError:
+                    continue
+                out.append([kind, parts[1]])
+        return out
+    except OSError:
+        return None
+
+
 def _attr(obj: Any, key: str, default: Any = None) -> Any:
     if isinstance(obj, RubyObject):
         return obj.attrs.get(key, default)
@@ -113,6 +148,11 @@ class State:
         st.self_switches = raw.get("self_switches")
         st.map_id = int(raw.get("map_id") or 0)
         st.supskill = _as_list(raw.get("supskill"))
+        # 快照同目录若有 dsh_supskill.txt（实机 EnemyReady.refresh 之后的导出），
+        # 优先用它——快照里的 supskill 字段目前恒为空（注入脚本没导出）。
+        _side = _read_supskill_sidecar(path)
+        if _side is not None:
+            st.supskill = _side
         st.new_map = _as_list(raw.get("new_map"))
         ev = raw.get("events")
         st.events = dict(ev) if isinstance(ev, (dict, RubyHash)) else {}

@@ -415,6 +415,28 @@ module BattleRef
       log('  ' + (e.backtrace || []).first(6).join("\n  "))
     end
 
+    # 旁路文件：实机 EnemyReady.refresh 之后的导出（kind<TAB>value，一行一条）。
+    # 必须放在 refresh 之后——refresh 第 24 行会把 $supskill 清空，
+    # 而快照里的 data[:supskill] 字段目前恒为空 []。
+    begin
+      _side = File.join(File.dirname(path), 'dsh_supskill.txt')
+      if File.exist?(_side)
+        _arr = []
+        File.open(_side, 'r:bom|utf-8') do |fh|
+          fh.each_line do |ln|
+            ln = ln.chomp
+            next if ln.strip.empty?
+            cols = ln.split("\t")
+            next if cols.size < 2
+            _arr << [cols[0].to_i, cols[1]]
+          end
+        end
+        $supskill = _arr
+        $stderr.puts("[supskill] 从 #{_side} 读到 #{_arr.size} 条: #{_arr.inspect}") if ENV['DSH_TRACE_SUPSKILL']
+      end
+    rescue StandardError
+    end
+
     begin
       @pristine_actor = Marshal.dump($game_actors[1])
     rescue StandardError => e
@@ -865,7 +887,10 @@ module BattleRef
       '_turncount' => turncount,
       '_ea' => ea,
       '_ed' => ed,
-      '_error' => err
+      '_error' => err,
+      'oldmshield' => (pr ? (pr.instance_variable_get(:@oldmshield) rescue nil) : nil),
+      'mshield' => (pr ? (pr.instance_variable_get(:@mshield) rescue nil) : nil),
+      'mmagicdef' => (pr ? (pr.instance_variable_get(:@mmagicdef) rescue nil) : nil)
     }
   end
 
@@ -1255,6 +1280,10 @@ lines =
         out['turncount'] = row['_turncount']
         out['ea'] = row['_ea']
         out['ed'] = row['_ed']
+        out['oldmshield'] = row['oldmshield']
+        out['mshield'] = row['mshield']
+        out['mmagicdef'] = row['mmagicdef']
+        out['supskill'] = $supskill
       end
       out['error'] = row['_error'] if row['_error']
       BattleRef.json_encode(out)

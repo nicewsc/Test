@@ -41,7 +41,7 @@ __all__ = ["EnemyProperty", "ActorView", "attr_of", "rshield", "ruby_to_i"]
 # `_build_supskill()` 会正确构建列表（99 个怪有），但「护甲/魔抗/命中修正」的
 # 具体效果还没复刻。开启会让这些怪从「能算」变成 raise（-1），所以默认关闭：
 # 保持「按无支援算」的旧行为，等效果实现后再打开。
-ENABLE_SUPSKILL_EFFECTS = False
+ENABLE_SUPSKILL_EFFECTS = True
 # 注意：support_skill 的效果实现（9 个高频 case）目前会让 12 条 gold 差 2~30%，
 # 说明某个 case 的语义和 Ruby 不一致，还没查出来。先保持关闭。
 
@@ -1129,7 +1129,12 @@ class EnemyProperty:
         self._mofadec = self.mskilldef
         self.area_skill()
         self.map_dam()
-        self._build_supskill()      # 68781466:815-965 支援技能列表
+        # 支援技能列表来源和 Ruby 的 $supskill 一致：快照同目录的
+        # dsh_supskill.txt（实机 EnemyReady.refresh 之后的导出，State 已读进
+        # state.supskill）。没有这个文件时 state.supskill 为空，Ruby 侧同样为空，
+        # 两边都「不生效」——不再用 _build_supskill 从 elist 自己构建，
+        # 否则 fixtures 会和 Ruby 的「空」产生假差异。
+        self.supskill = list(self.state.supskill) if self.state.supskill else []
         self.support_skill(zdskill, zdvalue)
         # 96098059:1323-1333 昏睡红茶：var232 里如果有 15 号效果，
         # 开局眩晕玩家 min(j[2], 20) 回合（firstxiwa 为真时免疫）。
