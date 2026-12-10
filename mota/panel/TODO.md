@@ -199,23 +199,24 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
             eid 232/235        偏差 14~30%
       已排除：mmiss / mmisszero / oldmcombo 的中间量与 Ruby 一致；
               support_skill2 误报（已修）；efightvalue 的 split 越界（已修）
-      根因已确认（2026-12-09 15:5x）：
-        差异全在 35（退化光环）和 67（绝望光环），不是 33 洗礼。
-        35/67 在 Ruby 的 pushsup（68781466:850-875）有「额外全局副作用」，
-        独立于 supskill 列表：
-          · 35 退化 → tuihua1（攻速削弱量）+ tuihua2（闪避削弱量）
-          · 67 绝望 → juewang（护甲削弱）+ juewang1（魔抗削弱）
-        消费点（Ruby）：
-          · tuihua1 → combo=[actor.atkspeed-tuihua1,0].max
-                       （52163835:115 / 4982038:661）
-          · tuihua2 → mmiss=1-miss*(1-tuihua2)（68087074:1097）
-          · juewang  → prshield(shield-juewang)
-                       （5552905:4811 / 68087074:1095/1107/1117）
-          · juewang1 → dam*(a[1]+juewang1)*mofadec（5552905:4799）
-        Python 现状：_build_supskill 里 35/67 只设 tuihua_flag/juewang_flag
-        布尔标记且没被消费；四个数值完全没实现。
-        修复方向：① 照抄 pushsup 850-875 算四个数值；② 在玩家攻速/闪避/
-        护甲/魔抗的消费点减去它们。
+       根因已确认（2026-12-10 18:2x）：
+         不是 Python 的 support_skill 实现 bug，而是「Ruby 参考不完整」。
+         排查：Python 的 support_skill 35/67 与 Ruby（65115778:2161-2197）
+         逐行一致，且 Python 的 67 正确生效（oldmshield 36→10、mmagicdef
+         0.7425→1.0425，符合公式）。
+         但 Ruby battle_ref 里支援技能「不生效」：
+           · load_world（battle_ref 312-317）从快照 data[:supskill] 读 $supskill；
+             save 源 refresh_replica（448 行）直接置空
+           · world_148.bin 和实机 dsh_world.bin 的 supskill 字段都是空 []
+           · 实测 eid 187（有 67）和 eid 203（无支援）的 oldmshield 都是 20，
+             完全相同 → 67 在 Ruby 侧从未生效
+         Python 的 _build_supskill 从 elist 自己构建 supskill（绕过快照），
+         让支援技能生效，于是和 Ruby 的「不生效」gold 产生 diff。
+         本质：快照 supskill 导出缺失的数据通道问题，不是 core 的 bug。
+         修复方向：
+           · panel 侧（注入脚本）导出 EnemyReady.refresh 之后的 $supskill
+           · 导出修好后用实机快照对拍验证 _build_supskill / support_skill
+           · core 在此之前保持 ENABLE_SUPSKILL_EFFECTS=False
       收尾时开关要改回 False（除非 gold 全绿）
 
    ② panel 灰度切换（阶段 1 四个条件已满足）
