@@ -278,10 +278,17 @@ def _trim_log():
 
 
 def ensure():
-    _trim_log()
-    resume()
+    # core 引擎（纯 Python calc_service）不需要：
+    #   · _trim_log：core 写的是 core_calc_log.txt，不碰 calc_log.txt
+    #   · resume：那是 Ruby Game.exe 的暂停/恢复
+    #   · _transparent / _hide_windows：core 没有窗口
+    # 只保留 pid / healthy / start 三步。
+    _engine = _calc_engine()
+    if _engine != 'core':
+        _trim_log()
+        resume()
     p = pid()
-    if p:
+    if p and _engine != 'core':
         global _TRANSPARENT_PID
         if _TRANSPARENT_PID != p:
             try:
