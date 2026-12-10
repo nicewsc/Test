@@ -1705,7 +1705,8 @@ class EnemyProperty:
         return None
 
     # 已经复刻效果的支援技能。不在这个集合里的会跳过（Ruby 的 case 落空 = 无操作）。
-    SUPPORT_IMPLEMENTED = frozenset({33, 34, 35, 67, 92, 148, 156, 332, 345})
+    SUPPORT_IMPLEMENTED = frozenset({33, 34, 35, 67, 92, 148, 156, 332, 345,
+                                     376, 198, 158, 210, 256, 308})
 
     def _ehavebuff(self, q: int, kind: int) -> int:
         """`ehavebuff?`：怪物 q 身上有没有 kind 这个 debuff；-1 表示没有。"""
@@ -1843,6 +1844,41 @@ class EnemyProperty:
                         self.eremove_debuff(q)
                         self._est_set(345, 1)
                         self.edebuff[q].append([ruby_to_i(a[1]), 345, q, a, True])
+            elif kind == 376:                     # 激光天网
+                a = arg.split("-")
+                self._est_set(376, 1)
+                self.mdebuff.append([ruby_to_i(a[0]), 376,
+                                     ruby_to_f(a[1]), ruby_to_i(a[2])])
+            elif kind == 198:                     # 壮烈成仁
+                if self._est(198) is None:
+                    self._est_set(198, ruby_to_f(arg.split("-")[0]) / 100.0)
+            elif kind == 158:                     # 幽冥守卫
+                if self._est(158) is None:
+                    self._est_set(158, ruby_to_f(arg.split("-")[1]))
+            elif kind == 210:                     # 回溯共鸣
+                a = arg.split("-")
+                if self._est(210) is None:
+                    est210 = [ruby_to_f(a[2]) / 100.0]
+                    self._est_set(210, est210)
+                else:
+                    est210 = self._est(210)
+                    val = ruby_to_f(a[0]) / 100.0
+                    if val > est210[0]:
+                        est210[0] = val
+                est210 = self._est(210)
+                for q in range(len(self.elist)):
+                    while len(est210) <= q + 1:
+                        est210.append(None)
+                    est210[q + 1] = False
+            elif kind == 256:                     # 再装填
+                if self._est(256) is None:
+                    self._est_set(256, ruby_to_i(arg))
+            elif kind == 308:                     # 梦境缠绕
+                if self._est(308) is None and not self.mequip_has(194):
+                    a = arg.split("-")
+                    self._est_set(308, ruby_to_i(a[1]))
+                    self.mdebuff.append([ruby_to_i(a[0]), kind, a, 0])
+                    self.firstdizzy = True
 
     def support_skill2(self, zdskill, zdvalue) -> None:
         """`65115778_怪物技能.rb:2075-2118`：精气光环（91）单独处理。
