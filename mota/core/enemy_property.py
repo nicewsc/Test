@@ -2677,6 +2677,22 @@ class EnemyProperty:
                     if self.mequip_has(124):
                         daco += min(0.015 * self._var_elem(181, 67), 0.75)
 
+            # 2026-12-11：242 的收尾（oldecombo/espcomp/mdebuff 229）在
+            # TracePoint 实测中执行了（oldecombo 240->165，switch206 实际为 true）。
+            # 所以把它提到 switch206 检查之前，用单个 rtarget（Ruby 1629 的 target）。
+            # edebuff 242 暂时不记录（Ruby 的 ecleardebuff 242 无 case = no-op；
+            # 但 enemy_end_debuff 242 有到期处理，等实现后再加）。
+            if sid in (229, 242, 273, 335, 336, 357) and len(a) > 3:
+                _t = self.rtarget
+                _a3 = ruby_to_i(a[3])
+                self.oldecombo[_t] -= _a3
+                self.espcomp[_t] += _a3
+                self.ecombo[_t] = math.sqrt(max(self.oldecombo[_t], 0)) / 10.0
+                if self._est(229) is None:
+                    self.mdebuff.append(
+                        [6 if self.devotion else 4, 229, 0.12, 0, False])
+                    self._est_set(229, True)
+
             if not (not self._tuihua() and self._switch(206)):
                 return True                      # 真红血脉关着：整个技能无操作
 
@@ -2741,24 +2757,7 @@ class EnemyProperty:
                         if self._var(371) == 2:
                             self.ed[i] *= 0.9
                             self.edebuff[i].append([8, 357, 0, i, False])
-                # 3257-3271：雪葬的怪攻速削减 + edebuff
-                # （edebuff 的 242 在 Ruby 的 ecleardebuff 里没有 case = no-op，
-                #   但 oldecombo 会真实降低怪的攻速）
-                _a3 = ruby_to_i(a[3]) if len(a) > 3 else 0
-                self.oldecombo[i] -= _a3
-                self.espcomp[i] += _a3
-                self.ecombo[i] = math.sqrt(max(self.oldecombo[i], 0)) / 10.0
-                if self.devotion:
-                    self.edebuff[i].append([6, 242, _a3, i, False])
-                else:
-                    self.edebuff[i].append([4, 242, _a3, i, False])
-            # 3225-3255：雪葬的斩杀 debuff（mdebuff 229）
-            if self._est(229) is None:
-                if self.devotion:
-                    self.mdebuff.append([6, 229, 0.12, 0, False])
-                else:
-                    self.mdebuff.append([4, 229, 0.12, 0, False])
-                self._est_set(229, True)
+
             self.spcost += spc
             return True
 
