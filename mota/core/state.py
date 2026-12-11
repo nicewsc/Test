@@ -265,6 +265,11 @@ class State:
                 attrs["gold"] = row[6]
             if len(row) > 7 and row[7] >= 0:
                 attrs["exp"] = row[7]
+        # 1212556:1371/1513/1517 —— set() 之后又单独改了三处 mdef
+        for eid, mdef in data.get("mdefs", []):
+            eid = int(eid)
+            if 0 <= eid < total and enemies[eid] is not None:
+                enemies[eid].attrs["mdef"] = mdef
         for eid, name in data.get("names", []):
             eid = int(eid)
             if 0 <= eid < total and enemies[eid] is not None:
