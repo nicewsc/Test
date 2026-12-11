@@ -2693,8 +2693,11 @@ class EnemyProperty:
                         [6 if self.devotion else 4, 229, 0.12, 0, False])
                     self._est_set(229, True)
 
-            if not (not self._tuihua() and self._switch(206)):
-                return True                      # 真红血脉关着：整个技能无操作
+            # 2026-12-11：实测（Scripts.rxdata 117 的 1629 加 print，Data_DIR 指
+            # 临时副本）显示 switch206=false 时 1629 的 @oldecombo[target]-=a[3]
+            # 仍然执行了 4 次（a[3]="75"，oldecombo 881->350->240->240）。
+            # 所以 Ruby 的 1378 `if $tuihua==false && $game_switches[206]` 实际
+            # 判断为真；core 之前按 `_switch(206)` 返回 False 就 return True 是错的。
 
             target = self.is_bkb(self.rtarget)
             if target >= len(self.ebkb):
