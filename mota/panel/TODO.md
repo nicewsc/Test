@@ -254,7 +254,13 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         · → turncount: 38 vs 35
         · → damage: 18164 vs 12576
         已排除：ea/md/mshield/mdecdamage/emakedamage/ecrit/pmiss/mtd 全部一致
-        待查：「oldecombo 减 38」的来源（15 的 if-est233 分支 / 31 的 88×系数 / 别的）
+        已定位（2026-12-11）：
+          · ruby 的 oldecombo 从 240 减到 165（减 75），发生在第一次 enemy_skill 时
+          · 手动把 core 的 oldecombo 设为 165 后 damage 12283（接近 ruby 12576）
+          · 所以「减 75」是 damage 差异的主因
+          · 但 turncount 仍是 38（ruby 35）—— 这是「另一个独立问题」
+            （eatimes 32 vs 28，涉及 esd/pcs，与 oldecombo 无关）
+        待查：「减 75」的具体来源（15 的 a[2]=90 不是 75）
         和 263 是同一类问题（eatimes 差 → turncount 差 3）
 
    ①.6 玩家主动技能 85（爆破人形V1）保持 raise
