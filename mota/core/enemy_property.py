@@ -3994,9 +3994,19 @@ class EnemyProperty:
             if isinstance(self.eskill[q][sid], int):
                 self.oldecombo[q] += self.eskill[q][sid]
             else:
-                # @actor.hprate 是存档里 Game_Actor 的属性（★主角面板属性:2210
-                # 在战斗前把它设成 hp/maxhp），直接从 State 的原始角色取
-                hprate = attr_of(self.state.actor(), "hprate")
+                # `@actor.hprate` 不是存档里的旧值：★主角面板属性:2210 在
+                # 战斗开始前把它重设成 `hp / maxhp`。存档里那份是上次离开
+                # 地图时的残留（2249/3461=0.6497），而战斗时是 2249/3300=0.6815。
+                hprate = None
+                try:
+                    hp = self.actor.hp
+                    mhp = self.actor.maxhp
+                    if mhp:
+                        hprate = float(hp) / float(mhp)
+                except (AttributeError, TypeError, ZeroDivisionError):
+                    hprate = None
+                if hprate is None:
+                    hprate = attr_of(self.state.actor(), "hprate")
                 if hprate is None:
                     hprate = 1
                 val = int((1 - hprate) * 100 * float(self.eskill[q][sid]))
