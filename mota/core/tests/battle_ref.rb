@@ -1198,6 +1198,16 @@ else
 end
 BattleRef.apply_var_overrides(var_overrides)
 
+if ENV['DSH_V284']
+  $game_variables[284] = ENV['DSH_V284'].to_i
+  $stderr.puts("V284 set to #{$game_variables[284].inspect}")
+end
+if ENV['DSH_SW69']
+  $game_switches[69] = (ENV['DSH_SW69'] == '1')
+  $stderr.puts("SW69 set to #{$game_switches[69].inspect}")
+end
+
+
 if ENV['DSH_V183']
   $game_variables[183] = ENV['DSH_V183'].split(',').map(&:to_i)
   $stderr.puts("V183 set to #{$game_variables[183].inspect}")

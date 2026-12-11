@@ -2065,44 +2065,54 @@ def _three_phase(st, events, cur, slots, quiet=True):
                     _adv.append('%d|%d|%d|%d|%s' % (_r[0], _evd.get(_r[0], 0), _stv2, _dmg2,
                                                     ','.join(str(x) for x in _ids2)))
         _atomic_write(os.path.join(IO, 'dsh_charge.txt'), '\n'.join(_adv))
-        # 被动建议：R 键切换的两套被动，试另一套是否更优
+        # 被动建议：遍历所有可选的被动（潮/川/川潮悲歌 各级），找比当前更优的
         try:
-            _sw = ',' + str(st.get('switches') or '').strip(',') + ','
             _vsel = st.get('vsel') or {}
             _cur284 = 0
             try:
                 _cur284 = int(_vsel.get('284') or 0)
             except (TypeError, ValueError):
                 _cur284 = 0
-            if _cur284 not in (226, 227):
+            # 可选的被动技能 id（都是 scope=3 的被动）：
+            #   226 冰海之潮Lv1 / 253 冰海之潮Lv2
+            #   227 冰海之川Lv1 / 254 冰海之川Lv2 ← 254 会让 Ruby 自身
+            #     ZeroDivisionError（93706232:1001 的 maxhp/a[2].to_i，a[2]=0），
+            #     游戏里选了应该也会崩，所以排除
+            #   328 川潮悲歌Lv2 / 331 川潮悲歌Lv3
+            PASSIVES = (226, 227, 253, 328, 331)
+            if _cur284 not in PASSIVES:
                 _cur284 = 227
-            _flip = 226 if _cur284 == 227 else 227
-            _lines = []
-            _meta = []
-            for _r in rows:
-                _e = _r[0]
-                _ev = _evd.get(_e, 0)
-                _tg = _r[4] or ''
-                for _arr in (_r[2], cur):
-                    _lines.append('%d|%s|%d|%d|%s|%d|%d|' % (
-                        _e, ','.join(str(x) for x in _arr), slots, _ev, _tg, 0, _flip))
-                    _meta.append((_e, _flip))
+            _others = [x for x in PASSIVES if x != _cur284]
             _padv = []
-            if os.environ.get('DSH_PASSIVE_ADV') == '1' and _lines:
-                _pres = ask(_lines, 25.0, 'I')
+            if os.environ.get('DSH_PASSIVE_ADV') == '1' and rows and _others:
+                _lines = []
+                _meta = []
+                for _r in rows:
+                    _e = _r[0]
+                    _ev = _evd.get(_e, 0)
+                    _tg = _r[4] or ''
+                    for _p in _others:
+                        for _arr in (_r[2], cur):
+                            _lines.append('%d|%s|%d|%d|%s|%d|%d|' % (
+                                _e, ','.join(str(x) for x in _arr), slots,
+                                _ev, _tg, 0, _p))
+                            _meta.append((_e, _p))
+                # 每怪 2 套装备 × (可选被动数) 条，超时按条数放大
+                _pres = ask(_lines, 25.0 + 8.0 * len(_others), 'I')
                 _pbest = {}
                 for _i, (_e, _tag, _ids, _dmg) in enumerate(_pres):
                     if _invalid(_dmg) or _i >= len(_meta):
                         continue
                     if _e not in _pbest or _dmg < _pbest[_e][0]:
-                        _pbest[_e] = (_dmg, list(_ids))
+                        _pbest[_e] = (_dmg, list(_ids), _meta[_i][1])
                 for _r in rows:
                     _b = _pbest.get(_r[0])
                     if not _b:
                         continue
                     if _b[0] < _r[3]:
-                        _padv.append('%d|%d|%d|%d|%s' % (_r[0], _evd.get(_r[0], 0), _flip, _b[0],
-                                                        ','.join(str(x) for x in _b[1])))
+                        _padv.append('%d|%d|%d|%d|%s' % (
+                            _r[0], _evd.get(_r[0], 0), _b[2], _b[0],
+                            ','.join(str(x) for x in _b[1])))
             _atomic_write(os.path.join(IO, 'dsh_passive.txt'), '\n'.join(_padv))
         except Exception:
             pass

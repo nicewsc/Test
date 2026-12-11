@@ -1528,6 +1528,12 @@ def analyse(st):
         lines.append("本图无可达怪")
     _cmap = {}
     _pmap = {}
+    # 被动技能 id → 显示名（都是 scope=3 的被动，见 gear_calc.PASSIVES）
+    _PASSIVE_NAMES = {
+        226: "冰海之潮Lv1", 227: "冰海之川Lv1",
+        253: "冰海之潮Lv2", 254: "冰海之川Lv2",
+        328: "川潮悲歌Lv2", 331: "川潮悲歌Lv3",
+    }
     try:
         import gear_calc as _gcn
         _near_max = int(getattr(_gcn, 'NEAR_MAX', 3))
@@ -1616,7 +1622,11 @@ def analyse(st):
                     lines.append("S|技能: %s → %s" % (_sl, bg[2]))
             _pk = (_pmap.get((int(eid), int(_ev))) if _ev is not None else None)
             if _pk is not None:
-                lines.append("D|被动: 建议切换（受伤 %d）" % _pk[1])
+                _pn = _PASSIVE_NAMES.get(_pk[0])
+                if _pn:
+                    lines.append("D|被动: 建议切到 %s（受伤 %d）" % (_pn, _pk[1]))
+                else:
+                    lines.append("D|被动: 建议切换到 %d（受伤 %d）" % (_pk[0], _pk[1]))
             _ck = (_cmap.get((int(eid), int(_ev))) if _ev is not None else None)
             if _ck is not None:
                 _stv, _cdmg = _ck
