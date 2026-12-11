@@ -264,7 +264,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         sw206=false、tuihua=false，242 收尾确实不执行，core 的 return True 是对的）
         剩余候选：15 的 a[2]=90（不是 75）、31 的 a[2]=88、239 的 a[2]=0 都对不上
         也可能是「装备」或「别的被动」——需要更细的 oldecombo 减点 trace
-        set_trace_func 被 battle_ref 的 _lt（loop trace）覆盖，没抓到
+        set_trace_func 被 battle_ref 的 _lt 覆盖（已改用 TracePoint 绕过，2026-12-11）
+        TracePoint 抓到（重要）：
+          script_113_★战斗属性初始化:380   [] -> [240]   （初始化）
+          script_117_主角技能:1631          [240] -> [165]  （减 75）
+          script_116_怪物技能:3513          [165] -> [202]  （加 37）
+          净减 38 = 240-202，对应 ruby ecombo 1.4213 ✓
+
+        用 Ruby 读 Scripts.rxdata 第 117 个（主角技能）确认 1629 行：
+          @oldecombo[target]-=a[3].to_i    # a[3]=75，就是减 75 的代码
+          @espcomp[target]+=a[3].to_i
+          @ecombo[target]=Math.sqrt(...)/10
+
+        1629 的上级 if 是 switch206（1378），但 TracePoint 实测它执行了
+        → 说明 switch206 在那一刻实际为 true（MYSKILL 打印的 false 可能是 Hash inspect 差异）
+
+        结论：core 的 242 收尾被 switch206 拦住（2680 return True）是错的，
+              应该执行（把收尾移到 switch206 检查之前，用 rtarget）
         下次可以试：把 @oldecombo 换成 HookArray（覆盖 []=）或在 5552905 的
         initialize 里加 hook——但需要改脚本（battle_ref 用 dsh_world.bin 的脚本，
         不能直接改归档目录）
