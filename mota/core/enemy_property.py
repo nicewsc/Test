@@ -1942,8 +1942,13 @@ class EnemyProperty:
                         k = i
                 i -= 1
         if lk and target < len(self.emohu) and self.emohu[target] == 1:
-            self.ebkb[len(self.elist) + 10] = 1
-            return len(self.elist) + 10
+            # Ruby 的 `@ebkb[@elist.size+10]=1` 靠数组越界赋值自动扩展，
+            # Python 的 list 不会，所以要手动补齐到那一位。
+            idx = len(self.elist) + 10
+            while len(self.ebkb) <= idx:
+                self.ebkb.append(0)
+            self.ebkb[idx] = 1
+            return idx
         if target < len(self.ebkb) and self.ebkb[target] == 1 and k != -1:
             return k
         return target
