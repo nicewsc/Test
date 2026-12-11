@@ -3738,19 +3738,19 @@ class EnemyProperty:
             if self.mequip_has(150) and self._var(154) == 2 \
                     and not self._switch(199):
                 if self.mequip_has(124) and self._var(154) == 2:   # A杖
-                    self.oldecombo[q] += i[2] / 2
-                    self.espcomp[q] -= i[2] / 2
+                    self.oldecombo[q] += i[2] // 2
+                    self.espcomp[q] -= i[2] // 2
                 else:
                     self.oldecombo[q] += i[2]
                     self.espcomp[q] -= i[2]
             elif self.mequip_has(150) and self._var(154) in (1, 3) \
                     and not self._switch(199):
-                self.oldecombo[q] += i[2] / 2
-                self.espcomp[q] -= i[2] / 2
+                self.oldecombo[q] += i[2] // 2
+                self.espcomp[q] -= i[2] // 2
             elif (self.mequip_has(124) or self.mequip_has(125)) \
                     and self._var(154) == 2:
-                self.oldecombo[q] += i[2] / 2
-                self.espcomp[q] -= i[2] / 2
+                self.oldecombo[q] += i[2] // 2
+                self.espcomp[q] -= i[2] // 2
             else:
                 self.oldecombo[q] += i[2]
                 self.espcomp[q] -= i[2]
