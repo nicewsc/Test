@@ -2677,31 +2677,66 @@ class EnemyProperty:
                     if self.mequip_has(124):
                         daco += min(0.015 * self._var_elem(181, 67), 0.75)
 
-            # 2026-12-11：242 的收尾（oldecombo/espcomp/mdebuff 229）在
-            # TracePoint 实测中执行了（oldecombo 240->165，switch206 实际为 true）。
-            # 所以把它提到 switch206 检查之前，用单个 rtarget（Ruby 1629 的 target）。
-            # edebuff 242 暂时不记录（Ruby 的 ecleardebuff 242 无 case = no-op；
-            # 但 enemy_end_debuff 242 有到期处理，等实现后再加）。
-            if sid in (229, 242, 273, 335, 336, 357) and len(a) > 3:
-                _t = self.rtarget
-                _a3 = ruby_to_i(a[3])
-                self.oldecombo[_t] -= _a3
-                self.espcomp[_t] += _a3
-                self.ecombo[_t] = math.sqrt(max(self.oldecombo[_t], 0)) / 10.0
-                # 6903-6951 到期时按 gv154 恢复 oldecombo（enemy_end_debuff 242）
-                self.edebuff[_t].append(
-                    [6 if self.devotion else 4, 242, _a3, _t, False])
-                if self._est(229) is None:
-                    self.mdebuff.append(
-                        [6 if self.devotion else 4, 229, 0.12, 0, False])
-                    self._est_set(229, True)
+            # 2026-12-11：Ruby 1378 的 `if $tuihua==false && $game_switches[206]`
+            # 有两个分支（AST 确认 then_body 只到 1553，1556 是 else）：
+            #   if 真（1379-1553）：AOE，for i 每个怪 + oldecombo[i]
+            #   else （1557-1740）：单 target，@oldecombo[target]（1629）
+            # core 之前只实现了 AOE 分支，所以 263（sw206=false）打成了 AOE。
+            if not (not self._tuihua() and self._switch(206)):
+                # ---- else 分支：单 target ----
+                _t = self.is_bkb(self.rtarget, True)
+                if _t >= len(self.ebkb):
+                    return True
+                if self.ebkb[_t] == 1:
+                    return True
+                if self.ebkb[_t] > 0:
+                    return False
+                if self.have_skill(_t, 338):
+                    return True
+                if self._v226(4) is not None and self._v226(4) >= 1:
+                    if spc > self.actor.sp - self.spcost \
+                            and not self.actor.check_buff(46):
+                        self.afterevent.append([13, 12 - self._v226(4)])
+                        spc = 0.0
+                if self.spcost + spc * first > self.actor.sp:
+                    return True
+                if self.mequip_has(75):
+                    daco += 0.03 * self.actor.power3 / 200.0
+                if self.mequip_has(172):
+                    daco += min(0.05 * self.actor.power3 / 200.0, 0.25)
+                tdam = self.emagicdam(_t, daco * damage)
+                if self.magicvp > 0:
+                    self.edamage -= self.magicvp * min(tdam, self.ehp[_t])
+                self.ehp[_t] -= tdam
+                if self.mequip_has(75) and self.ehp[_t] > 0:
+                    tdam2 = self.mrealdam(
+                        _t, self.emagicdam2(_t, 0.12 * self.ehp[_t]))
+                    if self.magicvp > 0:
+                        self.edamage -= self.magicvp * min(tdam2, self.ehp[_t])
+                    self.ehp[_t] -= tdam2
+                if self._est(345) != 1 and self._est(362) != 1:
+                    turns = ruby_to_i(a[2] if len(a) > 2 else 0)
+                    if self.devotion:
+                        self.exuanyun(_t, turns + 1)
+                    else:
+                        self.exuanyun(_t, turns)
+                # 1629：单 target 的 oldecombo 削减 + 到期恢复记录
+                if len(a) > 3:
+                    _a3 = ruby_to_i(a[3])
+                    self.oldecombo[_t] -= _a3
+                    self.espcomp[_t] += _a3
+                    self.ecombo[_t] = math.sqrt(
+                        max(self.oldecombo[_t], 0)) / 10.0
+                    self.edebuff[_t].append(
+                        [6 if self.devotion else 4, 242, _a3, _t, False])
+                    if self._est(229) is None:
+                        self.mdebuff.append(
+                            [6 if self.devotion else 4, 229, 0.12, 0, False])
+                        self._est_set(229, True)
+                self.spcost += spc
+                return True
 
-            # 2026-12-11：实测（Scripts.rxdata 117 的 1629 加 print，Data_DIR 指
-            # 临时副本）显示 switch206=false 时 1629 的 @oldecombo[target]-=a[3]
-            # 仍然执行了 4 次（a[3]="75"，oldecombo 881->350->240->240）。
-            # 所以 Ruby 的 1378 `if $tuihua==false && $game_switches[206]` 实际
-            # 判断为真；core 之前按 `_switch(206)` 返回 False 就 return True 是错的。
-
+            # ---- if 分支：AOE（原逻辑）----
             target = self.is_bkb(self.rtarget)
             if target >= len(self.ebkb):
                 return True
