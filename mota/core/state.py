@@ -372,7 +372,9 @@ class State:
                 a["exp"] = exp
 
         if kind == 1:
-            actor = self.actor
+            # `State.actor` 是取角色的方法（存档路径下返回带 attrs 的对象，
+            # 世界快照下是 `RubyObject`），所以必须调用，不能当属性直接读。
+            actor = self.actor() if callable(getattr(self, "actor", None)) else None
             lv = _attr(actor, "level", 1)
             try:
                 lv = int(lv)
