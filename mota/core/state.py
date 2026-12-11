@@ -49,6 +49,16 @@ DATA_TABLES = {
     "mapinfos": "MapInfos.rxdata",
 }
 
+# `93778811_伟大的数组.rb:209-217` 的 `$expmax`：升级到下一级所需经验。
+# `Monster.special_set(1)` 用 `exp / $expmax[level]` 算「带小数的等级」，
+# 所以这张表是 active 的输入，不能省。
+EXPMAP = [
+    0, 80, 240, 400, 800, 3500, 8000, 20000, 0, 25000, 40000, 65000, 100000,
+    210000, 200000, 340000, 530000, 800000, 1030000, 1600000, 2000000,
+    2500000, 3000000, 4510000, 30000000, 20000000, 18000000, 20000000,
+    50000000, 0, 50000000, 50000000,
+]
+
 
 class StateError(Exception):
     """状态不完整或格式不对。"""
@@ -191,8 +201,12 @@ class State:
                 continue
             if key not in self.data:
                 self.data[key] = load(path)
-        self.load_map()
+        # 顺序必须和 Ruby 一致：`Monster.Load`（静态覆盖表）先跑，
+        # 然后 `Game_Map#setup` 才按地图名调 `Monster.special_set`
+        # （45114136_▲●Game_Map.rb:137-153）。反过来的话 special_set
+        # 算出的动态属性会被静态表整片覆盖回去。
         self._apply_enemy_overrides()
+        self.load_map()
         self._build_enemy_skills()
 
     def _build_enemy_skills(self) -> None:
@@ -296,7 +310,154 @@ class State:
         events = _attr(self.map, "events", {})
         self.map_events = dict(events) if isinstance(events, (dict, RubyHash)) else {}
         self.map_id = mid
+        # `Scripts.rxdata[20]`（`▲●Game_Map`）的 `setup(map_id)` 里 69-77 行：
+        #   if $data_mapname[map_id].name[0,6]=="归亡"   → Monster.special_set(1)
+        #   if $data_mapname[map_id].name[0,6]=="闪烁"   → Monster.special_set(2)
+        #   if $data_mapname[map_id].name[0,12]=="绝望之塔" → Monster.special_set(3)
+        #
+        # 注意 Ruby 的 `name` 在 Marshal 里是 ASCII-8BIT 字节串，`name[0,6]` 取的是
+        # **6 个字节**（正好是「归亡」的 UTF-8 三字节 ×2），所以 `== "归亡"` 成立。
+        # Python 的 `str` 按字符切，这里必须用字符长度（归亡=2、闪烁=2、绝望之塔=4）。
+        mname = self.map_name(mid)
+        if mname[:2] == "归亡":                 # 归亡死域等
+            self._special_set(1)
+        elif mname[:2] == "闪烁":               # 闪烁之塔等
+            self._special_set(2)
+        elif mname[:4] == "绝望之塔":
+            self._special_set(3)
         return True
+
+    def map_name(self, map_id: int) -> str:
+        """`$data_mapname[map_id].name`（读 `MapInfos.rxdata`）。"""
+        infos = self.data.get("mapinfos")
+        if not isinstance(infos, (dict, RubyHash)):
+            return ""
+        try:
+            info = infos.get(int(map_id))
+        except (TypeError, ValueError):
+            return ""
+        name = _attr(info, "name", "") if info is not None else ""
+        return name if isinstance(name, str) else ""
+
+    def _special_set(self, kind: int) -> None:
+        """`1212556_怪物属性拓展.rb:1799-1919` 的 `Monster.special_set`。
+
+        由 `Game_Map#setup` 按地图名前缀调用：
+          归亡*    → `special_set(1)`：按玩家等级（带小数）动态生成
+                     217/218/219/220/221/238/239 的整套属性与名字后缀
+          闪烁*    → `special_set(2)`：固定改 343/344
+          绝望之塔* → `special_set(3)`：第 3-5 章 BOSS 整表 + sw176 时按 var255 覆盖
+        """
+        enemies = self.data.get("enemies")
+        if not isinstance(enemies, list):
+            return
+
+        def _get(eid: int):
+            if 1 <= eid < len(enemies) and enemies[eid] is not None:
+                return enemies[eid].attrs
+            return None
+
+        def _set(eid, hp, atk, pdef, atkspeed, armor=0, gold=-1, exp=-1) -> None:
+            a = _get(eid)
+            if a is None:
+                return
+            a["maxhp"] = hp
+            a["atk"] = atk
+            a["pdef"] = pdef
+            a["agi"] = atkspeed
+            a["eva"] = armor
+            if gold >= 0:
+                a["gold"] = gold
+            if exp >= 0:
+                a["exp"] = exp
+
+        if kind == 1:
+            actor = self.actor
+            lv = _attr(actor, "level", 1)
+            try:
+                lv = int(lv)
+            except (TypeError, ValueError):
+                lv = 1
+            try:
+                exp = float(_attr(actor, "exp", 0) or 0)
+            except (TypeError, ValueError):
+                exp = 0.0
+            em = EXPMAP[lv] if 0 <= lv < len(EXPMAP) else 0
+            l = float(lv) + (exp / em if em else 0.0)
+            l = max(l, 16.5)
+            a = 4 + (l - 15) * 4
+            table = [
+                # eid, hp, atk, pdef, atkspeed, armor
+                (217, 6400 + 3200 * a, 1700 + 850 * a, 1100 + 550 * a, 180,
+                 int(5 + 2 * a)),
+                (218, 5500 + 2750 * a, 1800 + 900 * a, 760 + 380 * a, 900,
+                 int(3 + 1.6 * a)),
+                (219, 3600 + 1800 * a, 1500 + 750 * a, 0, 260, int(5 + 4 * a)),
+                (220, 11000 + 5500 * a, 0, 1200 + 600 * a, 120,
+                 int(4 + 1.8 * a)),
+                (221, 7000 + 3500 * a, 1760 + 880 * a, 1020 + 510 * a, 240,
+                 int(10 + 1.2 * a)),
+                (238, 12000 + 6000 * a, 1600 + 800 * a, 1060 + 530 * a, 130,
+                 int(12 + 2 * a)),
+                (239, 9000 + 4500 * a, 1600 + 800 * a, 1060 + 530 * a, 500,
+                 int(10 + 3 * a)),
+            ]
+            for eid, hp, atk, pdef, spd, armor in table:
+                _set(eid, int(hp), int(atk), int(pdef), spd, armor)
+                attr = _get(eid)
+                if attr is not None:
+                    attr["str"] = int(l)
+            # 1212556:1821/1835/1849/1857 的 name 后缀（a 的整数部分参与拼装）
+            names = {
+                218: "绝不信任:%d" % int(a * 200),
+                220: "永无宁静:%d:6666-300" % int(a * 70),
+                238: "尽数掠夺:%d:10:2" % int(a * 400),
+                239: "致死蹂躏:%d:4-100-10" % int(a * 450),
+            }
+            for eid, nm in names.items():
+                attr = _get(eid)
+                if attr is not None:
+                    attr["name"] = nm
+        elif kind == 2:
+            # 1212556:1865-1871：只改这三项，其余保持 Data 原值
+            attr = _get(343)
+            if attr is not None:
+                attr["maxhp"] = 176000
+            attr = _get(344)
+            if attr is not None:
+                attr["maxhp"] = 465000
+                attr["atk"] = 48000
+                attr["pdef"] = 30000
+        elif kind == 3:
+            # 1212556:1875-1895：第 3-5 章 BOSS 整表
+            for eid, hp, atk, pdef, spd, armor in (
+                (464, 600000, 95000, 65000, 900, 72),
+                (463, 1200000, 115000, 82000, 2000, 82),
+                (462, 780000, 120000, 60000, 580, 73),
+                (461, 820000, 98000, 70000, 2500, 68),
+                (460, 450000, 105000, 68000, 850, 62),
+                (459, 700000, 96000, 65000, 900, 66),
+                (458, 640000, 85000, 65000, 650, 63),
+                (457, 530000, 115000, 34000, 1200, 60),
+                (456, 480000, 99000, 54000, 1460, 60),
+                (455, 510000, 81000, 63000, 800, 63),
+                (465, 1720000, 118000, 75000, 1280, 85),
+            ):
+                _set(eid, hp, atk, pdef, spd, armor)
+            # 1212556:1897-1915：sw176 时用 var255 的每组 [hp, atk, pdef] 覆盖 455+i
+            if self.switch(176):
+                v255 = self.var(255)
+                if isinstance(v255, (list, tuple)):
+                    for i in range(min(10, len(v255))):
+                        row = v255[i]
+                        if not isinstance(row, (list, tuple)) or len(row) < 3:
+                            continue
+                        attr = _get(455 + i)
+                        if attr is None:
+                            continue
+                        attr["maxhp"] = row[0]
+                        attr["atk"] = row[1]
+                        attr["pdef"] = row[2]
 
     def event_name(self, evid: int) -> str:
         """事件名（Ruby 里是 `event.event.name`，不是 `event.name`）。"""
