@@ -264,6 +264,10 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         sw206=false、tuihua=false，242 收尾确实不执行，core 的 return True 是对的）
         剩余候选：15 的 a[2]=90（不是 75）、31 的 a[2]=88、239 的 a[2]=0 都对不上
         也可能是「装备」或「别的被动」——需要更细的 oldecombo 减点 trace
+        set_trace_func 被 battle_ref 的 _lt（loop trace）覆盖，没抓到
+        下次可以试：把 @oldecombo 换成 HookArray（覆盖 []=）或在 5552905 的
+        initialize 里加 hook——但需要改脚本（battle_ref 用 dsh_world.bin 的脚本，
+        不能直接改归档目录）
           @oldecombo[target] -= a[3]（75381327:3257）
           —— 和 core 的 242 分支补的「收尾」是同一处（a0a8809）
         矛盾：242 的收尾在 switch206 里（2755-3479），但 trace 显示 sw206=false
