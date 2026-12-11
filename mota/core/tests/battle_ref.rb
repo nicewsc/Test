@@ -837,7 +837,7 @@ module BattleRef
                          "est233=#{t.self.instance_variable_get(:@estatus)&.dig(233).inspect} " \
                          "est398=#{t.self.instance_variable_get(:@estatus)&.dig(398).inspect} " \
                          "ebkb=#{t.self.instance_variable_get(:@ebkb).inspect} " \
-                         "mshield=#{t.self.instance_variable_get(:@mshield).inspect} ma=#{t.self.instance_variable_get(:@ma).inspect} mtd_extra=#{t.self.mtd_extra(t.self.instance_variable_get(:@rtarget)) rescue nil} combo=#{t.self.mturn_combo_ok?(t.self.instance_variable_get(:@rtarget)) rescue nil} sw206=#{$game_switches[206].inspect} tuihua=#{$tuihua.inspect} oldmcombo=#{t.self.instance_variable_get(:@oldmcombo).inspect} ecombo=#{t.self.instance_variable_get(:@ecombo).inspect} oldecombo=#{t.self.instance_variable_get(:@oldecombo).inspect} emakedamage=#{t.self.instance_variable_get(:@emakedamage).inspect} ecrit=#{t.self.instance_variable_get(:@ecrit).inspect} pmiss=#{t.self.player_miss(t.self.instance_variable_get(:@rtarget)) rescue nil} enodamage=#{t.self.instance_variable_get(:@enodamage).inspect} eshield=#{t.self.instance_variable_get(:@eshield).inspect} mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
+                         "mshield=#{t.self.instance_variable_get(:@mshield).inspect} ma=#{t.self.instance_variable_get(:@ma).inspect} mtd_extra=#{t.self.mtd_extra(t.self.instance_variable_get(:@rtarget)) rescue nil} combo=#{t.self.mturn_combo_ok?(t.self.instance_variable_get(:@rtarget)) rescue nil} sw206=#{$game_switches[206].inspect} tuihua=#{$tuihua.inspect} oldmcombo=#{t.self.instance_variable_get(:@oldmcombo).inspect} ecanspell=#{t.self.instance_variable_get(:@ecanspell).inspect} ecombo=#{t.self.instance_variable_get(:@ecombo).inspect} oldecombo=#{t.self.instance_variable_get(:@oldecombo).inspect} emakedamage=#{t.self.instance_variable_get(:@emakedamage).inspect} ecrit=#{t.self.instance_variable_get(:@ecrit).inspect} pmiss=#{t.self.player_miss(t.self.instance_variable_get(:@rtarget)) rescue nil} enodamage=#{t.self.instance_variable_get(:@enodamage).inspect} eshield=#{t.self.instance_variable_get(:@eshield).inspect} mhitrate=#{t.self.instance_variable_get(:@mhitrate).inspect} " \
                          "mphysicaldef=#{t.self.instance_variable_get(:@mphysicaldef).inspect} " \
                          "v163=#{$game_variables[163].inspect} " \
                          "vraw=#{$game_variables.instance_variable_get(:@data)&.dig(163).inspect} " \
@@ -892,6 +892,24 @@ module BattleRef
       '_eshield' => (pr ? (pr.instance_variable_get(:@eshield) rescue nil) : nil),
       '_eatimes' => (pr ? (pr.instance_variable_get(:@eatimes) rescue nil) : nil),
       '_etd' => (pr ? (pr.instance_variable_get(:@etd) rescue nil) : nil),
+      '_mofang' => (pr ? (pr.instance_variable_get(:@mofang) rescue nil) : nil),
+      '_alldamage' => (pr ? (pr.instance_variable_get(:@alldamage) rescue nil) : nil),
+      '_havedamage' => (pr ? (pr.instance_variable_get(:@havedamage) rescue nil) : nil),
+      '_edamage' => (pr ? (pr.instance_variable_get(:@edamage) rescue nil) : nil),
+      '_etdc' => (pr ? (pr.instance_variable_get(:@etdc) rescue nil) : nil),
+      '_getd' => (pr ? (pr.instance_variable_get(:@getd) rescue nil) : nil),
+      '_esd' => (pr ? (pr.instance_variable_get(:@esd) rescue nil) : nil),
+      '_pcs' => (pr ? (pr.instance_variable_get(:@pcs) rescue nil) : nil),
+      '_rtarget' => (pr ? (pr.instance_variable_get(:@rtarget) rescue nil) : nil),
+      '_ehp' => (pr ? (pr.instance_variable_get(:@ehp) rescue nil) : nil),
+      '_eall_fin' => (pr ? (pr.eall_fin rescue nil) : nil),
+      '_mshield' => (pr ? (pr.instance_variable_get(:@mshield) rescue nil) : nil),
+      '_mphysicaldef' => (pr ? (pr.instance_variable_get(:@mphysicaldef) rescue nil) : nil),
+      '_mdecdamage' => (pr ? (pr.instance_variable_get(:@mdecdamage) rescue nil) : nil),
+      '_ecombo' => (pr ? (pr.instance_variable_get(:@ecombo) rescue nil) : nil),
+      '_enormal_attack' => (pr ? (pr.instance_variable_get(:@enormal_attack) rescue nil) : nil),
+      '_player_miss' => (pr ? (pr.player_miss(pr.instance_variable_get(:@rtarget)) rescue nil) : nil),
+      '_eturn_damage' => (pr ? (pr.eturn_damage(pr.instance_variable_get(:@rtarget)) rescue nil) : nil),
       '_mtd' => (pr ? (pr.instance_variable_get(:@mtd) rescue nil) : nil),
       '_error' => err,
       'oldmshield' => (pr ? (pr.instance_variable_get(:@oldmshield) rescue nil) : nil),
