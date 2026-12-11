@@ -3174,6 +3174,27 @@ class EnemyProperty:
                 raise NotImplementedError("毒素烙印（142）未复刻：65115778:331-348")
             if d > 0:
                 self.afterevent.append([0, d])  # 战后处理
+        elif sid == 251:                      # 2843-2889 剧毒魔爪
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            d = int(self.poison + self._var(192))
+            if (self.summon0 is None and self.summon1 is None
+                    and self.summon2 is None and self.summon3 is None):
+                skilldmg += self.poison_damage(q, d * ruby_to_i(a[0]))
+            if self.have_skill(q, 142) and self._v226(4) < 7:   # 毒素烙印
+                found = False
+                for ev in self.afterevent:
+                    if ev and ev[0] == 8:
+                        ev[1] += ruby_to_i(self.eskill[q][142])
+                        found = True
+                        break
+                if not found:
+                    val = ruby_to_i(self.eskill[q][142])
+                    if self._var(226) != 0 and self._v226(21) == 5:
+                        self.afterevent.append(
+                            [8, 2 * val - 2 if self._switch(212) else val - 1])
+                    else:
+                        self.afterevent.append(
+                            [8, 2 * val if self._switch(212) else val])
         elif sid == 47:                       # 298-307 巫蛊咒术
             if self._est(233) is not None:
                 self._est_set(233, None)
