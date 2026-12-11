@@ -2688,6 +2688,9 @@ class EnemyProperty:
                 self.oldecombo[_t] -= _a3
                 self.espcomp[_t] += _a3
                 self.ecombo[_t] = math.sqrt(max(self.oldecombo[_t], 0)) / 10.0
+                # 6903-6951 到期时按 gv154 恢复 oldecombo（enemy_end_debuff 242）
+                self.edebuff[_t].append(
+                    [6 if self.devotion else 4, 242, _a3, _t, False])
                 if self._est(229) is None:
                     self.mdebuff.append(
                         [6 if self.devotion else 4, 229, 0.12, 0, False])
@@ -3729,11 +3732,34 @@ class EnemyProperty:
         elif sid == 34:                 # 6693-6695 驱逐：取消魔免
             if self.ebkb[q] == 2 and self._est(317) is None:
                 self.ebkb[q] = 0
+        elif sid == 242:                # 6903-6951 雪葬减速到期恢复
+            # 279（妖精长枪 150 + gv154 不是 2）走 6927 的 elsif：
+            #   @oldecombo[q] += i[2]/2（75/2 = 37）
+            if self.mequip_has(150) and self._var(154) == 2 \
+                    and not self._switch(199):
+                if self.mequip_has(124) and self._var(154) == 2:   # A杖
+                    self.oldecombo[q] += i[2] / 2
+                    self.espcomp[q] -= i[2] / 2
+                else:
+                    self.oldecombo[q] += i[2]
+                    self.espcomp[q] -= i[2]
+            elif self.mequip_has(150) and self._var(154) in (1, 3) \
+                    and not self._switch(199):
+                self.oldecombo[q] += i[2] / 2
+                self.espcomp[q] -= i[2] / 2
+            elif (self.mequip_has(124) or self.mequip_has(125)) \
+                    and self._var(154) == 2:
+                self.oldecombo[q] += i[2] / 2
+                self.espcomp[q] -= i[2] / 2
+            else:
+                self.oldecombo[q] += i[2]
+                self.espcomp[q] -= i[2]
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
         elif sid in (70, 80):
             pass                        # Ruby case 无此分支 → 无操作
         elif sid in (2, 3, 4, 195, 7, 8, 9, 10, 62, 15, 58, 25,
                      88, 89, 106, 134, 140, 146, 148, 164, 166, 206, 231,
-                     362, 285, 345, 180, 218, 225, 337, 357, 373, 242, 273,
+                     362, 285, 345, 180, 218, 225, 337, 357, 373, 273,
                      537, 293, 299, 302, 323, 365, 392, 393):
             raise NotImplementedError(
                 "enemy_end_debuff %d 未复刻：65115778:3336-3569" % sid)
