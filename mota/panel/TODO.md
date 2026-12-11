@@ -72,6 +72,26 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-11）
+
+- **279（暗影沃瑞尔）完全修复**：damage 12576 = ruby，turncount 35 = ruby，
+  ecombo 1.4213 = ruby（精确一致）
+  完整根因链见 ①.7；四个提交 705831c / 4a1a0ac / e1b7f30 / 7ea6e06
+- **263（王牌冰封夜魇）turncount 修复**：82 → 97（= ruby）
+  damage 仍差（115749 vs 209183），线索见 ①.5
+- **关键方法沉淀**：
+  · `TracePoint.new(:line)` 里 `t.binding.eval('@var')` 可抓任意实例变量变化，
+    绕开 battle_ref 的 `_lt`（set_trace_func）覆盖
+  · 复制 `Data/Scripts.rxdata` 到 `.tmp/data117`，改其中某个脚本的某行加
+    `$stderr.puts`，再把 `rgss_shim.rb` 的 `DATA_DIR` 临时指向副本，就能在
+    「真实加载的脚本」里插调试输出——这是确认 Ruby 实际执行路径最可靠的办法
+  · `Ripper.sexp` 能精确算出某个 `if` 的 then_body 行号范围（比缩进匹配可靠）
+  · **Ruby 的 eval 行号 = `Data/Scripts.rxdata` 行号 + 1**（`load_scripts` 里
+    拼了 `"class Object\n"` 前缀）
+  · **Ruby 1.8 的整数除法**：`75/2 = 37`，Python 的 `/` 是 37.5，跨语言复刻时
+    凡是 `/` 对整数都要检查
+- **gold 全程绿**：覆盖度 174 total / 172 ok / 0 diff / 2 skipped；跨存档 342/342
+
 ## 今日已完成（2026-12-10）
 
 ```
@@ -223,19 +243,34 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
 
    ① 支援技能实机验证（9 种）—— 需要玩到对应地图
 
-   ①.5 地图 225 的 21 条 DIFF（2026-12-10 23:00 发现，分析中）
+   ①.5 地图 225 的 21 条 DIFF（2026-12-10 发现，2026-12-11 进展）
         263 是「小队作战」（技能 64），展开成 9 只：
           253/261/262 + 246×2/247×2/248×2
-        elist / evlist / oldeshield / eshield / est87 / mtd_extra 全部与 Ruby 一致
-        已定位：248 一号（q=7）血量 core=43276.7 vs ruby=33191.6（差 10085）
-        → eatimes[7] core=12 vs ruby=9（差 3）→ turncount 100 vs 97
-        已发现 2 个真实缺口：
-          · 242（雪葬Lv2）漏了 mdebuff [4, 229, 0.12, 0, false]（雪葬斩杀，
-            37263335:3249；Ruby 的 242 分支会 push；core 没有）
-            但 248 血量 66% 不触发 12% 斩杀，不是本次 DIFF 主因
-          · oldmcombo：core=400 vs ruby=240（核心在 15 雷霆一击的
-            oldmcombo -= a[2] 触发次数/减速抗性）
-        下一步：对比 15 的触发次数（mdefleresi）以及 248 一号被多打 3 回合的原因
+
+        ✅ turncount 已修复：82 -> 97（= ruby）
+           根因：242 的 switch206 判断是**双分支**，core 只实现了 AOE 那支，
+           导致 263（sw206=false）把 9 只怪全打了一遍。
+           修复提交 7ea6e06（242 按 switch206 分两支）。
+
+        ❌ damage 仍差：core 115749 vs ruby 209183（差 93434）
+           已排除（全部逐值一致）：
+             · etd / etdc / getd / esd / pcs / mtd / eatimes（9 个怪全对）
+             · rtarget 切换序列：core 与 ruby 完全一致
+               （turn=0:8, 14:7, 30:6, 36:5, 41:4, 45:3, 49:2, 79:1, 88:0）
+             · ehp 演化：turn=13/14/15 的 ehp[8] 完全一致
+               （7364.13 / 3530.21 / -303.72）
+             · turncount 97 = ruby
+           当前线索：
+             · core 的 alldamage = 151904.58，damage = 115749 → 差 36155
+               疑似被 mofang（护盾）吸收掉了
+             · ruby 侧 @mofang 用 instance_variable_get 读出 nil（pr 在 trace
+               模式下会重建，extra 取到的是新实例），需要别的办法读
+             · spcost core 6.6275 vs ruby 7（小差异，同源？）
+           下一步：
+             1) 在 battle_ref 的 _post_loop 里直接打印 @mofang / @alldamage
+                （避开 pr 重建）
+             2) 对比 _set_edamage 被 mofang 吸收的总量
+             3) 若吸收量不同，查 mofang 的来源技能（5552905:3329 @mofang=0）
         原记录：
        pair_live（地图 225）36 条：一致 15 / 差异 21
        差异怪：263/279/282/280/281
@@ -260,17 +295,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
           · 所以「减 75」是 damage 差异的主因
           · 但 turncount 仍是 38（ruby 35）—— 这是「另一个独立问题」
             （eatimes 32 vs 28，涉及 esd/pcs，与 oldecombo 无关）
-        「减 75」的来源：已排除 242（2026-12-11 用 class_eval 包 my_skill 实测
-        sw206=false、tuihua=false，242 收尾确实不执行，core 的 return True 是对的）
-        剩余候选：15 的 a[2]=90（不是 75）、31 的 a[2]=88、239 的 a[2]=0 都对不上
-        （已解决：TracePoint 确认 1629 行 @oldecombo[target]-=a[3]，已修复）
-        也可能是「装备」或「别的被动」——需要更细的 oldecombo 减点 trace
-        set_trace_func 被 battle_ref 的 _lt 覆盖（已改用 TracePoint 绕过，2026-12-11）
-        TracePoint 抓到（重要）：
-          script_113_★战斗属性初始化:380   [] -> [240]   （初始化）
-          script_117_主角技能:1631          [240] -> [165]  （减 75）
-          script_116_怪物技能:3513          [165] -> [202]  （加 37）
-          净减 38 = 240-202，对应 ruby ecombo 1.4213 ✓
+        ✅ 已完全修复（2026-12-11）：damage 12576 = ruby，turncount 35 = ruby，
+           ecombo 1.4213 = ruby（精确一致）
+
+        完整根因链（TracePoint + 临时改 Scripts.rxdata 副本实测）：
+          1) oldecombo 240 -> 165：my_skill 的 1629 行
+             `@oldecombo[target]-=a[3]`（a[3]=75）
+          2) oldecombo 165 -> 202：enemy_end_debuff 的 when 242（6903-6951）
+             `@oldecombo[q] += i[2]/2`（Ruby 1.8 的 75/2 = 37，整数除法）
+             → 净减 38 → ecombo 1.4213
+
+        Ruby 1378 的 `if $tuihua==false && $game_switches[206]` 是**双分支**：
+          · then_body 行号 1379..1553（AST 实测）：AOE，for i 每个怪
+          · 1556 else（1557-1740）：单 target，含 1629
+        core 之前只实现 AOE 分支 → 263 被错打成 AOE、279 被 switch206 拦住。
+
+        四个提交：705831c（去 switch206 拦截）/ 4a1a0ac（enemy_end_debuff 242）/
+        e1b7f30（整除）/ 7ea6e06（242 按 switch206 分两支）
 
         用 Ruby 读 Scripts.rxdata 第 117 个（主角技能）确认 1629 行：
           @oldecombo[target]-=a[3].to_i    # a[3]=75，就是减 75 的代码
