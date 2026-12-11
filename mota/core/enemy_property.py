@@ -4441,6 +4441,15 @@ class EnemyProperty:
     def mrecover2(self, value: float) -> float:
         if value > 0 and self._est(198) is not None:
             raise NotImplementedError("壮烈成仁未复刻：5552905:1875")
+        # 5552905:3755-3759：estatus322 时回血为 0
+        if value > 0 and self._est(322) is not None:
+            value = 0
+        # 5552905:3761-3773：淬毒攻击（estatus29）时生命回复变为相反数
+        if value > 0 and self._est(29) is not None:
+            d = -1.0
+            if self._var(226) != 0 and self._v226(4) > 3:
+                d *= 1 - (self._v226(4) - 3) * 0.25
+            value *= d
         # 5552905:1888 是 `return value.to_i` —— 截断成整数，不能漏。
         # 漏了这一句会让 47.617 * 1.8 算出 85.71 而不是 47 * 1.8 = 84.6，
         # 表现为「每回合回血差 1~2」（motaSave60 的 43 条差异里有一批是这个）。
