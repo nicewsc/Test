@@ -260,7 +260,10 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
           · 所以「减 75」是 damage 差异的主因
           · 但 turncount 仍是 38（ruby 35）—— 这是「另一个独立问题」
             （eatimes 32 vs 28，涉及 esd/pcs，与 oldecombo 无关）
-        「减 75」的来源已锁定：242 雪葬的 a[3]=75（参数 8000-35-1-75）
+        「减 75」的来源：已排除 242（2026-12-11 用 class_eval 包 my_skill 实测
+        sw206=false、tuihua=false，242 收尾确实不执行，core 的 return True 是对的）
+        剩余候选：15 的 a[2]=90（不是 75）、31 的 a[2]=88、239 的 a[2]=0 都对不上
+        也可能是「装备」或「别的被动」——需要更细的 oldecombo 减点 trace
           @oldecombo[target] -= a[3]（75381327:3257）
           —— 和 core 的 242 分支补的「收尾」是同一处（a0a8809）
         矛盾：242 的收尾在 switch206 里（2755-3479），但 trace 显示 sw206=false
