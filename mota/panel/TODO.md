@@ -263,6 +263,7 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         「减 75」的来源：已排除 242（2026-12-11 用 class_eval 包 my_skill 实测
         sw206=false、tuihua=false，242 收尾确实不执行，core 的 return True 是对的）
         剩余候选：15 的 a[2]=90（不是 75）、31 的 a[2]=88、239 的 a[2]=0 都对不上
+        （已解决：TracePoint 确认 1629 行 @oldecombo[target]-=a[3]，已修复）
         也可能是「装备」或「别的被动」——需要更细的 oldecombo 减点 trace
         set_trace_func 被 battle_ref 的 _lt 覆盖（已改用 TracePoint 绕过，2026-12-11）
         TracePoint 抓到（重要）：
