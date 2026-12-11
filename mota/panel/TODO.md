@@ -72,6 +72,58 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 新发现：地图 177（归亡死域核心）的缺口
+
+> 来源：`motaSave289.rxdata` 的 17 只怪，core vs ruby **0/17 一致**
+> （但 `damage` 全是负数，是回血型怪，先对齐 `spcost` 再看 `damage`）
+
+### ✅ 已修：Monster.special_set（2026-12-11 深夜）
+
+```
+Scripts.rxdata[20]（▲●Game_Map）setup 里 69-77 行按地图名前缀触发：
+  归亡*     → special_set(1)  按玩家等级动态生成 217/218/219/220/221/238/239
+  闪烁*     → special_set(2)  固定改 343/344
+  绝望之塔* → special_set(3)  第 3-5 章 BOSS 整表 + sw176 按 var255 覆盖
+
+编码陷阱：Ruby 的 mapname 是 ASCII-8BIT，name[0,6] 取 6 字节
+（「归亡」UTF-8 三字节 ×2），Python 要按字符切（归亡=2 字）。
+
+已验证：217 hp 1560→38400、220 name→"永无宁静:700:6666-300"
+```
+
+### ⬜ 未修：spcost 差异（manareply 调用次数）
+
+```
+现象：core spcost=0，ruby=-1/-10/-6/-28（同一个存档）
+实测 ruby：got_spcost 时 spcost=-10.34，manareply 被调 6 次（每次 0.47）
+实测 core：got_spcost 时 spcost=-0.94，manareply 只调 2 次
+
+Ruby 的 manareply 调用点共 6 处：
+  38956398_狂战士之血处理.rb:63   （while @ehp[q]>0 循环内）
+  5552905:391                     （回合后手，core 已实现 = 2115）
+  5552905:443                     （@spcost += manareply —— 心控 q==0 时还给作者！）
+  5552905:1299                    （core 已实现 = 2369）
+  5552905:1307                    （core 已实现 = 2373，乘 eatimes）
+  96098059:3359                   （@mturn<0 先手，core 已实现 = 1321）
+
+core 只有 4 处（1321/2115/2369/2373），缺少：
+  · 5552905:443 的 += 分支（have_skill(q,245) 且 q==0）
+  · 38956398:63 的独立狂战士循环
+下一步：先把 245（心控）实现，再看 manareply 次数是否能对上
+```
+
+### ⬜ 未修：怪物主动技能 251
+
+```
+221（疯狂索取）触发：怪物主动技能 251 未复刻：65115778:46-1734
+```
+
+### ⬜ 未修：damage 差异（spcost 修好后再看）
+
+```
+core 的 damage 也普遍偏小，可能是 spcost 连锁 / 技能伤害公式
+```
+
 ## 今日已完成（2026-12-11 晚）
 
 - **263（王牌冰封夜魇）damage 修复**：115749 → 209183（= ruby）
