@@ -72,6 +72,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-11 晚）
+
+- **263（王牌冰封夜魇）damage 修复**：115749 → 209183（= ruby）
+  根因：`mrecover2` 漏了 322（回血归零）和 29（淬毒攻击取反）两个门控
+- **292（暗影赛特）完全修复**：188337 → 184079（= ruby），turncount 43 → 42
+  根因：`1212556` 里 `set()` 之后还有三处单独改 `mdef`（360/292/291），
+  core 的 `_apply_enemy_overrides` 只应用了 `sets`，漏了这三处
+- **地图 225 live 差分达到 100%**：36 条 一致 32 / 差异 0 / 未实现 4
+- gold 全程绿：覆盖度 172/0/2，跨存档 342/342
+- 新沉淀的方法：
+  · 用 `TracePoint.new(:return)` 抓方法返回值序列，直接看出「调用次数一样但
+    总和不同」这类问题（mrecover2 就是这样定位的）
+  · 跨语言复刻时，`set(id,hp,atk,pdef,atkspeed,armor,...)` 这类「位置参数」要
+    核对每个位置到底赋给哪个字段（core 把 row[5] 当 eva 是对的，但漏了额外的
+    `mdef=` 赋值）
+  · 属性初始化里「先套表、再单独改某几只怪」的写法要单独提取成 overrides 字段
+
 ## 今日已完成（2026-12-11）
 
 - **279（暗影沃瑞尔）完全修复**：damage 12576 = ruby，turncount 35 = ruby，
@@ -252,25 +269,24 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
            导致 263（sw206=false）把 9 只怪全打了一遍。
            修复提交 7ea6e06（242 按 switch206 分两支）。
 
-        ❌ damage 仍差：core 115749 vs ruby 209183（差 93434）
-           已排除（全部逐值一致）：
-             · etd / etdc / getd / esd / pcs / mtd / eatimes（9 个怪全对）
-             · rtarget 切换序列：core 与 ruby 完全一致
-               （turn=0:8, 14:7, 30:6, 36:5, 41:4, 45:3, 49:2, 79:1, 88:0）
-             · ehp 演化：turn=13/14/15 的 ehp[8] 完全一致
-               （7364.13 / 3530.21 / -303.72）
-             · turncount 97 = ruby
-           当前线索：
-             · core 的 alldamage = 151904.58，damage = 115749 → 差 36155
-               疑似被 mofang（护盾）吸收掉了
-             · ruby 侧 @mofang 用 instance_variable_get 读出 nil（pr 在 trace
-               模式下会重建，extra 取到的是新实例），需要别的办法读
-             · spcost core 6.6275 vs ruby 7（小差异，同源？）
-           下一步：
-             1) 在 battle_ref 的 _post_loop 里直接打印 @mofang / @alldamage
-                （避开 pr 重建）
-             2) 对比 _set_edamage 被 mofang 吸收的总量
-             3) 若吸收量不同，查 mofang 的来源技能（5552905:3329 @mofang=0）
+        ✅ damage 也修复了（2026-12-11 晚）：115749 -> 209183（= ruby）
+
+           根因：mrecover2（5552905:3747-3777）有三个门控，core 只实现 198：
+             if value>0 && @estatus[322]!=nil  → value = 0
+             if value>0 && @estatus[29]        → value *= -1（淬毒攻击）
+           漏了这两个，core 把 47555 全当回血，把 @edamage 从 209183 压到 115749。
+           用 TracePoint(:return) 抓 ruby 的 mrecover2：28 次调用总和只有 838，
+           core 同样 28 次但总和 47555 —— 差异一目了然。
+
+           ✅ 292（暗影赛特）也修复了：188337 -> 184079（= ruby）
+           根因：1212556 里 set() 之后还有三处单独改 mdef
+             （1371: 360=-33、1513: 292=-10、1517: 291=-40）
+           core 的 _apply_enemy_overrides 只应用了 sets，漏了这三处。
+           mdef 25 -> -10 → enomagic 0.75 -> 1.1 → mtd_extra 613.5 -> 899.8
+           → 每回合少打 150 → eatimes 33 vs 32 → turncount 43 vs 42。
+
+           ✅ 地图 225 live 差分：36 条 一致 32 / 差异 0 / 未实现 4，一致率 100%
+               （未实现的 4 条是 284 本身 SKIP）
         原记录：
        pair_live（地图 225）36 条：一致 15 / 差异 21
        差异怪：263/279/282/280/281
