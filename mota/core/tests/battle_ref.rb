@@ -1198,6 +1198,12 @@ else
 end
 BattleRef.apply_var_overrides(var_overrides)
 
+if ENV['DSH_V183']
+  $game_variables[183] = ENV['DSH_V183'].split(',').map(&:to_i)
+  $stderr.puts("V183 set to #{$game_variables[183].inspect}")
+end
+
+
 #------------------------------------------------------------------ 角色属性
 if actor_attrs_mode
   # 给了 --equips 就先换上再看（不还原：算完就退出）

@@ -2629,11 +2629,33 @@ class EnemyProperty:
             return True
 
         if sid in (85, 122):             # 3619-3649 爆破人形V1
-            # 12-10：实现后 pair_live（地图 225）从 SKIP 变成 21 条 DIFF，
-            # 说明 mp/延迟伤害链路里还有没对上的地方。先保持 raise，
-            # 宁可 -1 也不返回错误数值（KNOWN_DIFF_MAX=0 的红线）。
-            raise NotImplementedError(
-                "玩家主动技能 %d（爆破人形V1）未完整复刻：75381327:3619" % sid)
+            # DoT：先挂一条 mdebuff 记录（mp + 施法时的 edamage），
+            # 逐回合在 mcleardebuff 的 85 分支里判定「玩家这个回合受伤够不够」，
+            # 够了就把 i[2] 置 nil 标记引爆，到期时 player_end_debuff 的 85
+            # 分支对全体存活非魔免怪造成 i[3] 的魔法伤害。
+            spc = self.rmcost(ruby_to_i(a[0]) if a else 0)
+            if self.spcost + spc * first > self.actor.sp:
+                return True
+            name_parts = str(attr_of(self.state.skill(sid), "name", "")).split("|")
+            plus = float(ruby_to_i(name_parts[1])) if len(name_parts) > 1 else 0.0
+            mp = (float(a[2]) if len(a) > 2 else 0.0) \
+                + self.actor.magicpower * plus
+            if self.mskillcount == 2:
+                mp *= 1.3
+                self.mskillcount = -1
+            turns = (ruby_to_i(a[1]) if len(a) > 1 else 0) + 1
+            boom = mp * (float(a[3]) if len(a) > 3 else 0.0) / 100.0
+            self.mdebuff.insert(
+                0, [turns, sid, "%s|%s" % (mp, self.edamage), boom, True])
+            if not self.havedamage:
+                self._est_set(85, 1)
+            self.spcost += spc * first
+            self.success_magic(spc * first)
+            if self.mdcskill == 1 and not self._switch(199):  # 挑战头巾
+                self.mdcskill = 0
+                self.my_skill(1.5)
+                return True
+            return True
 
         if sid in (229, 242, 273, 335, 336, 357):
             # 75381327:1378-1521 雪葬/冰花祭舞系列。
@@ -4597,6 +4619,27 @@ class EnemyProperty:
                 if (self.ebkb[rt] == 0 and self.ehp[rt] > 0
                         and self.ehp[rt] / self.emaxhp[rt] < ruby_to_f(i[2])):
                     self.ehp[rt] = 0             # 即死
+            elif i[1] == 85:                  # 37263335:301-329 爆破人形Lv1
+                # i[2] 形如 "mp|施法时edamage"。玩家这个回合受到的伤害够 mp，
+                # 就扣掉 mp、置 i[0]=0 并把 i[2] 置 nil（标记可引爆）；
+                # 不够就把 i[2] 改成剩余额、并把 edamage 拉回施法时的值。
+                if i[2] is None:
+                    continue
+                b = str(i[2]).split("|")
+                if len(b) < 2:
+                    continue
+                base = ruby_to_f(b[1])
+                need = ruby_to_f(b[0])
+                if self.edamage > base:
+                    if self.edamage - base >= need:
+                        self.edamage -= need
+                        i[0] = 0
+                        i[2] = None           # 满足引爆条件
+                    else:
+                        i[2] = "%s|%s" % (need - (self.edamage - base), b[1])
+                        self.edamage = base
+                if not self.ealive():
+                    i[0] = 0
             elif i[1] in (1, 3, 15, 25, 521, 522, 58, 69, 77, 88):
                 # 88 冰霜新星的逐回合效果在 Ruby mcleardebuff 里**没有 case**
                 # （只有 89 和 90 有），case 落空 = 无操作；它的到期还原在
@@ -4648,6 +4691,15 @@ class EnemyProperty:
                     self.oldeshield[a] += 5
                     self.oldeshieldcomp[a] -= 5
                 self.eshield[a] = self.actor.rshield(self.oldeshield[a])
+        elif sid == 85:   # 37263335:1905-1925 爆破人形引爆
+            if i[2] is None:              # 只有 mcleardebuff 标记过才引爆
+                for j in range(len(self.elist)):
+                    if self.ehp[j] > 0 and self.ebkb[j] == 0:
+                        tdam = self.emagicdam(j, i[3])
+                        if self.magicvp > 0:
+                            self.edamage -= self.magicvp * min(tdam, self.ehp[j])
+                        self.edamage -= min(tdam, self.ehp[j])
+                        self.ehp[j] -= tdam
         elif sid == 521:  # 魔童之爪：Ruby 的 player_end_debuff 里没有 when 521，到期是 no-op
             pass
         elif sid == 522:  # 妖精长枪
