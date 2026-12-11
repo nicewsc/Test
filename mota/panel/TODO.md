@@ -91,37 +91,33 @@ Scripts.rxdata[20]（▲●Game_Map）setup 里 69-77 行按地图名前缀触�
 已验证：217 hp 1560→38400、220 name→"永无宁静:700:6666-300"
 ```
 
-### ⬜ 未修：spcost 差异（manareply 调用次数）
+### ✅ 已修：地图 177 的 17 只怪全部对齐（2026-12-11 深夜）
 
 ```
-现象：core spcost=0，ruby=-1/-10/-6/-28（同一个存档）
-实测 ruby：got_spcost 时 spcost=-10.34，manareply 被调 6 次（每次 0.47）
-实测 core：got_spcost 时 spcost=-0.94，manareply 只调 2 次
+motaSave289（地图 177 归亡死域核心）core vs ruby：0/17 → 17/17
 
-Ruby 的 manareply 调用点共 6 处：
-  38956398_狂战士之血处理.rb:63   （while @ehp[q]>0 循环内）
-  5552905:391                     （回合后手，core 已实现 = 2115）
-  5552905:443                     （@spcost += manareply —— 心控 q==0 时还给作者！）
-  5552905:1299                    （core 已实现 = 2369）
-  5552905:1307                    （core 已实现 = 2373，乘 eatimes）
-  96098059:3359                   （@mturn<0 先手，core 已实现 = 1321）
+两个根因（都是"看起来对但其实是错的"，值得记住）：
 
-core 只有 4 处（1321/2115/2369/2373），缺少：
-  · 5552905:443 的 += 分支（have_skill(q,245) 且 q==0）
-  · 38956398:63 的独立狂战士循环
-下一步：先把 245（心控）实现，再看 manareply 次数是否能对上
+① State.actor 是方法不是属性
+   _special_set(1) 里写成 `self.actor` 拿到 bound method，
+   _attr(读 level/exp) 全是 None → fallback lv=1 → l=16.5 → a=10
+   实际是 lv=18 + exp/expmax[18]=0.75 → l=18.75 → a=19
+   导致 217 的 pdef 6600（实际 11580）、maxhp 38400（实际 67379）
+
+② 怪物主动技能 251（剧毒魔爪）未实现
+   65115778:2843-2889：poison_damage(q, (poison+var192)*a[0])
+   + have_skill(q,142) 时改 @afterevent[8]（毒素烙印）
+   已实现，221 从 RAISE 变成 damage=21345 spcost=-6（= ruby）
 ```
 
-### ⬜ 未修：怪物主动技能 251
+## 覆盖率现状（2026-12-11 深夜）
 
 ```
-221（疯狂索取）触发：怪物主动技能 251 未复刻：65115778:46-1734
-```
+全存档扫描（305 个存档，5561 次计算）：
+  ok 5561（100.0%） / raise 0（0.0%）
 
-### ⬜ 未修：damage 差异（spcost 修好后再看）
-
-```
-core 的 damage 也普遍偏小，可能是 spcost 连锁 / 技能伤害公式
+这是第一次做到 raise 归零。之前那 3 条"技能 48 越界"
+根因是 special_set 没实现导致 name 缺段，不是 Ruby 自身崩。
 ```
 
 ## 今日已完成（2026-12-11 晚）
