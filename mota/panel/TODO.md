@@ -74,8 +74,8 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
 
 ## 今日已完成（2026-12-23）
 
-> 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 5 个根因，**95 → 13**（只剩 motaSave281）。
-> 全量扫描数字：5592 只，一致 5579 / 差异 13。
+> 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 6 个根因，**95 → 0** 全绿！
+> 全量扫描数字：5669 只，一致 5669 / 差异 0。
 
 ### ✅ ① ActorView 的 buff 方法改读 var232（motaSave297 的 279 修好）
 
@@ -153,31 +153,29 @@ core 的 player_end_debuff 把 229 落到 else: pass → 没斩杀。
 → 全量 41 → 13：94/116/166/191/223 也全归零，只剩 motaSave281
 ```
 
-### ⬜ 剩余 13 条（1 个存档）
+### ✅ ⑥ motaSave281 的 228 修好（最后 13 条 → 0）
 
 ```
-motaSave281 地图 188 差 13（eid 225/228/234/235/236 等 5 类）
-  eid=228 core 10926 vs ruby 10837；eid=235 68687 vs 68178；eid=236 67631 vs 67270
-  eid=234 17877 vs 17527；eid=225 2193 vs 2125
-  spcost 也略差：core 35 vs ruby 34.205（228）
-  turncount 都是 3；mturn core 2 vs ruby 4（228）
-```
+根因有 2 个：
 
-### 🔎 进行中：motaSave281 的 228（地图 188）
+① `result` 是 Ruby 方法级局部变量，跨 while 迭代保留
+     result=my_skill if @mturn<@mfight.size
+     if !result → @mturn-=1
+   条件为假时 Ruby **不赋值** → result 还是上一轮的 true → 不减 mturn
+   core 写成 `result = ... if cond else None` → 清成 None → 多减一次
+   → mturn 2 vs ruby 4
+   修：while 之前 result=None，循环里只在条件为真时赋值。
 
-```
-玩家 mfight = [242]（雪葬LV2），var284=226，sw206=True
-core: damage=10926 turncount=3 spcost=35 mturn=2
-ruby: damage=10837 turncount=3 spcost=34.205 mturn=4
-mdebuff 两边一致：[[1,522,1.0,0,True],[5,47,'6-250-50',0]]
-eskill [{82:'30'}]、ehp [-170.7486572386442] 一致；ecombo/ma/md/mshield 一致。
+② AOE 分支缺 75381327:1442-1523 的雪葬系 case
+   switch206=True 时走 AOE 分支（本例 sw206=True）。rxdata 在 for i 末尾有
+     case @mfight[@mturn]
+     when 242 ... @oldecombo[i] -= a[3].to_i; @espcomp[i] += a[3].to_i;
+       @ecombo[i]=sqrt(...)/10; @edebuff[i].push([6/4,242,a[3],i,false])
+   core 的 AOE 分支在 exuanyun 之后直接 return _my_skill_tail → 整段没有。
+   只补了 242（当前存档用到的）→ oldecombo 130→80 → ecombo 1.1402→0.8944
+   （不修：怪物反击伤害 a 302.82 vs ruby 237.55）
 
-线索：
-  · spcost 34.205 是带小数的 → 是不是 first != 1 的调用、或者 rmcost 的输入不同
-  · mturn 2 vs 4 → 242 的 tail 之后 my_skill 被调用的次数不一样
-  · mfight 只有一个 242（size=1）：tail 的 mturn+=1 → 1 不再 < size →
-    `return my_skill if @mturn < @mfight.size` 不触发，return true。
-    之后 cal_enemy 每一步怎么算 mturn，要和 ruby 对齐看。
+验证：motaSave281 14/14；全量 5669 只：一致 5669 / 差异 0
 ```
 
 ## 新发现：地图 177（归亡死域核心）的缺口

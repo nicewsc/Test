@@ -41,6 +41,14 @@
    + 229 单目标出口的 @mdebuff.push([3,229,0.08,0,false])（rxdata 75381327:1611-1613）
      之前挂在 len(a)>3 里（a='600-25-1' 只有 3 段）→ 没 push
    → 167 18/18；全量 41 → 13
+
+⑥ `result` 跨迭代保留 + AOE 分支的雪葬 242 case（motaSave281 的 228）
+   · result=my_skill if @mturn<@mfight.size —— Ruby 条件假时不赋值，
+     result 还是上一轮 true → 不减 mturn；core 的 `... else None` 清成 None
+     → 多减一次 → mturn 2 vs 4
+   · AOE 分支（sw206=True）缺 75381327:1442-1523 的 case：242 的
+     @oldecombo[i] -= a[3].to_i 等 → ecombo 1.1402 vs 0.8944
+   → 281 14/14；全量 5669 只：一致 5669 / 差异 0 ✅
 ```
 
 ## 二、当前状态（2026-12-23 收尾时）
@@ -49,46 +57,26 @@
 gold:       覆盖度 172/174（2 skipped is Ruby 自身崩）、跨存档 342/342
 live:       22/22（快照已从地图 225 换到 224，又换过一次）
 unittest:   117 OK (1 skipped)
-全量扫描:   5592 只、一致 5579、差异 13（1 个存档：motaSave281）
+全量扫描:   5669 只、一致 5669、差异 0 ✅
 ```
 
-## 三、剩余 13 条差异（1 个存档）
+## 三、剩余差异：0（全绿）✅
 
 ```
-motaSave281 地图 188  差 13
-  eid=228 core 10926 vs ruby 10837
-  eid=235 68687 vs 68178
-  eid=236 67631 vs 67270
-  eid=234 17877 vs 17527
-  eid=225 2193 vs 2125
-  （spcost/turncount 基本一致，turncount 都 3）
+全量 305 存档 5669 只：一致 5669 / 差异 0
+gold 覆盖度 172/174（2 skipped 是 Ruby 自身崩）、跨存档 342/342
+live：地图 225 36/36、地图 226 30/30（快照随游戏变化）
+unittest：117 OK (1 skipped)
 ```
 
-## 四、最近在查的：motaSave281 的 228（地图 188）
+## 四、下一步建议
 
 ```
-玩家 mfight = [242]（雪葬LV2），var284=226，sw206=True
-core: damage=10926 turncount=3 spcost=35 mturn=2
-ruby: damage=10837 turncount=3 spcost=34.205 mturn=4
-
-mdebuff 一致：[[1,522,1.0,0,True],[5,47,'6-250-50',0]]
-eskill [{82:'30'}]、ehp [-170.7486572386442] 一致；ecombo/ma/md/mshield 一致。
-
-线索：
-  · spcost 34.205 带小数 → 看是不是 first != 1 的调用 / rmcost 输入不同
-  · mturn 2 vs 4 → 242 的 tail 之后 my_skill 调用次数不一样
-  · mfight 只有 [242]（size=1）：tail 的 mturn+=1 → 1 不 < size →
-    `return my_skill if @mturn < @mfight.size` 不触发 → return true。
-    之后 cal_enemy 每一步的 mturn 要和 ruby 对齐看。
-```
-
-## 五、其他没看的（按收益）
-
-```
-· 地图 156 还剩 2 条（今天从 18→2，可能同类别的尾巴）
-· 地图 188 差 13（eid 234 / 236，差 350 左右）
-· 地图 65 / 76 / 102 / 145 还没动
-· 地图 225（旧 live 快照）现在还在扫描集里吗？—— 注意 live 快照地图会随游戏存档变
+战斗核已经全绿。接下来可以：
+1. 把 scan_saves 纳入日常回归（改完 core 就跑一遍）
+2. 清理 .tmp 的临时脚本（有用的小工具搬进 core/tools）
+3. 按 handoff/全游戏最优路径可行性.md 的 L1：把 core 接进 panel/plan.py
+4. 再往后 L2：单图最优（资源约束最短路）
 ```
 
 ## 六、调试工具（在 .tmp，用完可删）
