@@ -72,6 +72,103 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-23）
+
+> 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 4 个根因，**95 → 41**（7 个存档）。
+> 全量扫描数字：5592 只（存档又多了几个），一致 5551 / 差异 41。
+
+### ✅ ① ActorView 的 buff 方法改读 var232（motaSave297 的 279 修好）
+
+```
+ActorView.check_buff / get_buff_time / get_buff_lv 读的是 states_turn，
+但 Ruby 的 Game_Actor#check_buff 等读的是 $game_variables[232]。
+GameActor 自己已经实现了正确的 var232 版本，ActorView 是旧占位。
+→ ActorView 加 src 参数（GameActor），有 src 就委托；
+  optimizer.actor_view / test_cover.view_of / test_scan.view_of 都传 src。
+
+影响链（motaSave297，地图 225，装备含 147）：
+  279 的 e=239 集火号令判定 `self.actor.get_buff_time(12) >= 1` 之前是 0
+  → 没触发 → emakedamage 没乘 1.1 → etd 1207 vs ruby 1340
+  → damage 21601 vs 26042
+修完 motaSave297 18/18。
+```
+
+### ✅ ② 暗绘(var388) / 崩裂禁锢(var303)：96098059:190-211
+
+```
+live 快照换到了地图 224，var303 非空，之前这里直接 raise。
+  var388[map_id] 每项 [evid, atk, pdef, hp上限]
+    → evlist[i]==evid：ea=atk, ed=pdef, hp=min(hp, 上限)（上限>0 才取）
+  var303[map_id] 每项 [evid, atk%, pdef%]
+    → evlist[i]==evid：ea*=atk%/100, ed*=pdef%/100
+已按 ruby 条件（evlist 为 0/nil 跳过）实现。
+live 地图 224：32/32 一致。
+```
+
+### ✅ ③ marshal_reader 的负数变长整数解码（33 条差一次性修掉）
+
+```
+Ruby Marshal 负数(c>=252)：读 (256-c) 字节无符号小端，再减 2^(8n)。
+原实现用 int.from_bytes(signed=True)：最高位未置 1 时解成正数。
+  -227 编码为 ff 1d → 原实现得 +29（应该 -227）
+现场：motaSave170 的 @dex_plus 是 -227，core 读成 29
+  → dex = base_dex(120) + (dex_plus+999) = 892 vs core 1148
+  → @md = @actor.dex 也错 → eid=128 core -405 vs ruby 1137
+修完 motaSave170: 13/13；170/171/172（地图 103/118）33 条全好。
+test_marshal 新增 4 个最高位未置 1 的负数样例。
+```
+
+### ✅ ④ 参数技能（雪葬 229 系）的公共尾巴：mturn 链式施法
+
+```
+75381327 rxdata 版在参数技能 case 后有公共尾巴（rxdata 1741-1753）：
+    @spcost += spc*first
+    success_magic(spc*first)
+    mequip 169/55 → @afterevent.push([101,0])
+    if !$game_switches[274]
+      @mturn += 1
+      mdcskill==1 && !sw199 → @mturn-=1; @mdcskill=0; my_skill(1.5); return true
+      return my_skill if @mturn < @mfight.size
+    end
+core 的 229/242/273/335/336/357 分支没有这段。
+→ 新增 _my_skill_tail(spc, first)，两条出口都调它。
+→ 全量 59 → 41：223 地图 156 18→2、181 地图 124 1→0、166 地图 102 2→1
+```
+
+### ⬜ 剩余 41 条（7 个存档）
+
+```
+motaSave94  地图 65   差 12  （eid 73/68/74，同上一轮）
+motaSave116 地图 76   差 3   （eid 42 等）
+motaSave166 地图 102  差 1
+motaSave167 地图 102  差 5   （eid 118 x4、eid 130）
+motaSave191 地图 145  差 5
+motaSave223 地图 156  差 2
+motaSave281 地图 188  差 13
+```
+
+### 🔎 进行中：motaSave167 的 eid=118（差 5：118×4 + 130）
+
+```
+118 恐怖之种:10-30（技能 44 法力燃烧）
+  core damage=-114 turncount=3 spcost=35
+  ruby damage=-76  turncount=2 spcost=25
+
+已做：
+  · 发现玩家 mfight=[229,0,...,0,28]，mturn 0 → 229。
+  · core 缺 229 系公共尾巴（上面 ④ 已修），修完 mturn 与 ruby 对齐了
+    （tc=1 时 mturn=2 一致），damage 数字仍未变（-114/35 vs -76/25）。
+  · ruby 轨迹：tc=1 mturn=2 ehp 1770.33 → ehp 252.67 → ehp 0（同一 tc）
+    → tc=2 mturn=3 edmg=-76 sp=25；core：tc=1 ehp 252.67 → 怪物施法 44
+    （sp 25→35、edmg -38→-76）→ tc=2 → ehp 0 → tc=3。
+  · 即 ruby 在 tc=1 就把怪打到 0，进入「对 A」阶段（rxdata 115 的
+    `while ealive?` 637-...，即 core 的 _post_loop）；core 多跑了一轮主循环。
+  · 推测：core 的 _post_loop 前置分支（eatimes 计算 / 触发条件）没对，
+    或者进入 _post_loop 的条件（mcanattack/mcanspell 等）不同。
+  · 注意：rxdata 的 75381327（1896 行）与 archive 的 75381327（3791 行）内容
+    不同（rxdata 把 229 系拆成多个 when，archive 是合并 when）。以 rxdata 为准。
+```
+
 ## 新发现：地图 177（归亡死域核心）的缺口
 
 > 来源：`motaSave289.rxdata` 的 17 只怪，core vs ruby **0/17 一致**
