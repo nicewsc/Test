@@ -242,7 +242,7 @@ pair_live 里 Python 先读一次 State，Ruby 稍后又自己读一次文件把
   冻结快照 230：295 两种配装 2/2 一致（原来 0/2 未实现）。
 ```
 
-### ⬜ 新缺口：motaSave306（地图 229）的 eid 291 → 怪物被动 104 狂战士之血
+### ✅ motaSave306（地图 229）的 eid 291 修好：104 狂战士之血 + 233 弧形闪电（全量 5724 → 0 差异）
 
 ```
 motaSave306.rxdata 是玩游戏新存的档（存档数 305 → 306）。
@@ -265,6 +265,19 @@ motaSave306.rxdata 是玩游戏新存的档（存档数 305 → 306）。
   116:1883 counterskill 末尾：hskreturn(i) if [i][2]==0
   116:3571 hskup(q) / 3579 hskreturn(q)
   119:3    hasika(q)   ← 另一脚本（index 119）
+```
+
+已修（2026-12-23 下午）：
+· 104 狂战士之血：battle_init 入口（estatus[104]=[], [q]=[0,0,0], enemy_new_pass）
+  enemy_gain_pass 104 → evampire += eskill[104][2]/100
+  新增 hskup(q) / hskreturn(q)；115:240/473、115:905/1065（enormal_attack 头尾）、
+  116:1775/1883（counterskill 头尾）钩子；115:561 hasika(q) → false 时
+  edamage=9999999999999, nowin=1, battle_end；新增 hasika(q)（119:3-85 整段）
+· 233 弧形闪电（5552905:1037-1047）：
+    b=a[0].to_i；for j in 0...b：d += magicdam(q, fq*a[1].to_i*((1-a[2]*0.01)**j))*combo
+· 另外 312/313（地图 237 的 299）也是 233 未实现 → 已修 6/6
+· 全量 316 存档 5724 只：一致 5724 / 差异 0 ✅
+  gold 172/0/2、342/342；unittest 117 OK
 ```
 
 ## 新发现：地图 177（归亡死域核心）的缺口
