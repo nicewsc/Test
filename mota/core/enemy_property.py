@@ -1016,6 +1016,16 @@ class EnemyProperty:
                             self.mturn = -1
                         self.enemy_new_pass(q, 86)
                     continue
+                if sid == 104:   # 96098059:755-759 狂战士之血
+                    cur = self._est(104)
+                    if cur is None:
+                        cur = []
+                        self._est_set(104, cur)
+                    while len(cur) <= q:
+                        cur.append(None)
+                    cur[q] = [0, 0, 0]
+                    self.enemy_new_pass(q, 104)
+                    continue
                 if sid in implemented_passives:
                     self.enemy_new_pass(q, sid)
                 elif sid == 239:
@@ -2177,7 +2187,8 @@ class EnemyProperty:
                             self.eturn[q] -= 1
                         if self.ehp[q] > 0 or self._est(312) is True:
                             if self._est(104) is not None:
-                                raise NotImplementedError("狂战士之血未复刻：5552905:240-242")
+                                if self._est_q(104, q) is not None:
+                                    self.hskup(q)   # 5552905:240-242
                             if self.ecanattack[q] == 0:
                                 self.first_attack_debuff(q)
                                 if not (self.summon0 is not None or self.summon1 is not None
@@ -2297,7 +2308,8 @@ class EnemyProperty:
                                     for j in self.epassskill[q]:
                                         self.enemy_gain_pass(q, j)
                 if self._est(104) is not None:
-                    raise NotImplementedError("狂战士之血还原未复刻：5552905:473-475")
+                    if self._est_q(104, q) is not None:
+                        self.hskreturn(q)    # 5552905:473-475
                 if self.edamage >= self.mhp:
                     if self.actor.check_buff(7) and self.mturn >= 0:
                         raise NotImplementedError("影刃破隐未复刻：5552905:476-497")
@@ -2368,7 +2380,11 @@ class EnemyProperty:
             ftd2 = ftd + self.mturn_damageyuri(q)
             self.mtd2[q] = ftd2 + self.getd[q]
             if self.have_skill(q, 104):
-                raise NotImplementedError("狂战士之血对 A 未复刻：5552905:561-568")
+                if not self.hasika(q):           # 5552905:561-568
+                    self._set_edamage(9999999999999)
+                    self.nowin = 1
+                    self.battle_end()
+                    return
             if self.haveally:
                 raise NotImplementedError("心控对 A 未复刻：5552905:569-608")
             limit = self.ehp[q] + self.ehudun[q]
@@ -4083,6 +4099,25 @@ class EnemyProperty:
                 self.enemy_end_debuff(q, i)
         self.edebuff[q] = [x for x in self.edebuff[q] if x[0] != 0]
 
+    def hskup(self, q: int) -> None:
+        """`65115778:3571-3577` 狂战士之血强化。"""
+        value = str(self.eskill[q][104]).split("-")
+        st = self._est(104)[q]
+        st[0] = self.oldecombo[q]
+        st[1] = self.ea[q]
+        if self.epassbreak[q] > 0:
+            return
+        rate = max(1 - self.ehp[q] / self.emaxhp[q], 0)
+        self.ecombo[q] = math.sqrt(
+            max(self.oldecombo[q] + rate * 100 * float(value[0]), 0)) / 10.0
+        self.ea[q] *= 1 + rate * float(value[1])
+
+    def hskreturn(self, q: int) -> None:
+        """`65115778:3579-3582` 狂战士之血还原。"""
+        st = self._est(104)[q]
+        self.ecombo[q] = math.sqrt(max(st[0], 0)) / 10.0
+        self.ea[q] = st[1]
+
     def enemy_new_pass(self, q: int, sid: int) -> None:
         """`79368735_怪物非永久被动.rb:2`：登记 + 立刻生效。"""
         self.epassskill[q].append(sid)
@@ -4118,6 +4153,10 @@ class EnemyProperty:
                 self.oldecombo[q] += val
                 self.eskill[q][sid] = val
             self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+            return
+        if sid == 104:  # 狂战士之血
+            # 79368735:157-158：@evampire[q] += @eskill[q][104].split("-")[2].to_f/100.0
+            self.evampire[q] += float(str(self.eskill[q][sid]).split("-")[2]) / 100.0
             return
         if sid == 107:  # 无影拳
             # 79368735:159-161：
@@ -4383,7 +4422,13 @@ class EnemyProperty:
         d = 0
         skip = False
         self._est_set(230, 2)
-        # 狂战士之血（1775-1780）在样本里不成立（estatus104 为 nil）
+        if self._est(104) is not None:                # 1775-1780
+            st = self._est_q(104, i)
+            if st is not None:
+                if st[2] == 0:
+                    self.hskup(i)
+                if st[2] == 1:
+                    skip = True
         if self.have_skill(i, 11):                    # 1781-1803 野兽直觉
             if self.ecanattack[i] == 0:
                 a = self.ephysicaldam0(
@@ -4460,6 +4505,10 @@ class EnemyProperty:
             self.lsvar[i] = self.erecover(i, self.lsvar[i])
         else:
             self.lsvar[i] = 0
+        if self._est(104) is not None:                # 1883-1887
+            st = self._est_q(104, i)
+            if st is not None and st[2] == 0:
+                self.hskreturn(i)
         return d
 
     def enemy_magic_counter(self, q: int) -> None:
@@ -5491,8 +5540,11 @@ class EnemyProperty:
         """
         if combo is None:
             combo = self.ecombo[q]
-        if self.have_skill(q, 104):
-            raise NotImplementedError("狂战士之血未复刻：5552905:905-908")
+        if self.have_skill(q, 104):          # 905-908
+            st = self._est_q(104, q)
+            if st is not None and st[2] == 2:
+                self.hskup(q)
+                combo = self.ecombo[q]
         d = 0.0
         # 909-923：fq/命中系数（万邪不侵/护腕/知识之书在样本里都不成立）
         fq = 1.0
@@ -5541,7 +5593,16 @@ class EnemyProperty:
                 d += self.magicdam0(q, _v) * combo
             else:
                 d += self.magicdam(q, _v) * combo
-        for sid in (119, 175, 233, 276):       # 1012-1057 腐尸毒/重型机炮等
+        if self.have_skill(q, 233):           # 1037-1047 弧形闪电
+            a = str(self.eskill[q][233]).split("-")
+            b = ruby_to_i(a[0])
+            for j in range(b):
+                _v = fq * ruby_to_i(a[1]) * ((1 - float(a[2]) * 0.01) ** j)
+                if self._est(230) == 2:
+                    d += self.magicdam0(q, _v) * combo
+                else:
+                    d += self.magicdam(q, _v) * combo
+        for sid in (119, 175, 276):            # 1012-1057 腐尸毒/重型机炮等
             if self.have_skill(q, sid):
                 raise NotImplementedError(
                     "怪物法球技能 %d 未复刻：5552905:1004-1057" % sid)
@@ -5549,7 +5610,109 @@ class EnemyProperty:
             raise NotImplementedError("夜魔祭品法球未复刻：5552905:967-981")
         if self._est(350) is not None:
             raise NotImplementedError("赎罪未复刻：5552905:1058-1064")
+        if self.have_skill(q, 104):           # 1065-1067
+            st = self._est_q(104, q)
+            if st is not None and st[2] == 2:
+                self.hskreturn(q)
         return d
+
+    def hasika(self, q: int) -> bool:
+        """`狂战士之血处理.rb:3-85`：狂战士之血（104）的整段回溯模拟。"""
+        a = str(self.eskill[q][104]).split("-")
+        self.ea[q] = self._est(104)[q][1]
+        savea = self.ea[q]
+        self.ea[q] *= 1 + float(a[1])
+        self._est(104)[q][2] = 1
+        mtdtotal = (self.mturn_damage(q) + self.esd[q] + self.pcs[q]
+                    + self.after_battle(q))
+        self.ea[q] = savea
+        self._est(104)[q][2] = 0
+        if mtdtotal <= 0:
+            return False
+        blood = self.evampire[q]
+        if self._est(301) is not None:
+            blood = 0
+        l = int(self.ehp[q] / self.mtd[q]) + 1
+        if l * self.mtd[q] >= self.ehp[q]:
+            l -= 1
+        if l < 0:
+            l = 0
+        combo = self.oldecombo[q] + 100 * float(a[0])
+        combo = math.sqrt(max(combo, 0)) / 10.0
+        mtd = mtdtotal - (
+            max(max(self.ea[q] * (1 + float(a[1])) - self.md, 0)
+                * self.ecrit[q] * self.player_miss(q) * self.mshield
+                * self.mphysicaldef * self.emakedamage[q] - self.mdecdamage, 0)
+        ) * combo * blood
+        if mtd <= 0:
+            return False
+        r = int(self.ehp[q] / mtd) + 1
+        if r * mtd >= self.ehp[q]:
+            r -= 1
+        if r < 0:
+            r = 0
+        if r > 500:
+            return False
+        i = 0
+        while self.ehp[q] > 0:
+            self.turncount += 1
+            self.edamage += self.counterskill(q)
+            self.edamage -= self.mrecover(self.mhpre)
+            self.spcost -= self.manareply(self.mmanare)
+            nordam = min(self.mrealdam(q, self.mturn_damage(q) - self.mtd_extra(q)),
+                         self.ehp[q])
+            self.ehp[q] -= nordam
+            self.edamage -= self.mrecover2(nordam * self.mvampire)
+            if self.ehp[q] <= 0:
+                self.enemy_dead(q)
+                continue
+            if self.mequip_has(180) or self.mequip_has(201):
+                self._est_set(180, 1)
+                self.edamage -= self.mrecover2(
+                    min(self.mrealdam(q, self.mtd_steal(q)), self.ehp[q]))
+                self._est_set(180, None)
+            self.ehp[q] -= self.mrealdam(q, self.mtd_extra(q) + self.pcs[q]) \
+                + self.esd[q] + self.after_battle(q)
+            if self.ehp[q] <= 0:
+                self.enemy_dead(q)
+                continue
+            combo = self.oldecombo[q] + max(
+                1 - self.ehp[q] / self.emaxhp[q], 0) * 100 * float(a[0])
+            combo = math.sqrt(max(combo, 0)) / 10.0
+            dam = max(
+                max(self.ea[q] * (1 + float(a[1]) * max(
+                    1 - self.ehp[q] / self.emaxhp[q], 0)) - self.md, 0)
+                * self.ecrit[q] * self.player_miss(q) * self.mshield
+                * self.mphysicaldef * self.emakedamage[q] - self.mdecdamage,
+                0) * combo
+            if self._est(374) is not None and self._est_q(374, q) != 0:
+                if dam > 0:
+                    dam *= -1
+            if self._est(333):
+                dam = 0
+            elif self.mofang >= dam > 0:
+                self.mofang -= dam
+                dam = 0
+            elif dam > 0:
+                dam -= self.mofang
+                self.mofang = 0
+            self.edamage += dam
+            self.ehp[q] += self.erecover(q, dam * blood)
+            self._est(104)[q][2] = 2
+            dam2 = self.enormal_attack(q) + self.eturn_damage2(q)
+            self._est(104)[q][2] = 0
+            self.edamage += dam2
+            if self._v226(45) >= 1:
+                if not self._tuihua() and self._var(284) == 254:
+                    co = 0.006 + self._v226(45) * 0.004
+                    dam0 = min(self.mrealdam(
+                        q, co * self.actor.magicpower * combo * self.enopuredam[q]),
+                        self.ehp[q])
+                    self.ehp[q] -= dam0
+                    self.edamage -= self.mrecover2(0.5 * dam0)
+            i += 1
+        self.ehp[q] = 0
+        return True
 
     def eturn_damage2(self, i: int) -> float:
         """`5552905:1112`：怪物每回合被动伤害。已实现 17（永恒献祭）。"""
