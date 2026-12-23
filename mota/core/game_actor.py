@@ -1335,6 +1335,9 @@ class GameActor:
         if 193 in self.equip_id:  # 蝴蝶
             atsp += 0.2
         n *= atsp
+        # ★主角面板属性:1786 $game_variables[351]=n（在 if !base 的 buffs 之前）。
+        # 107 无影拳要读它：`@oldecombo[q] -= agi - $game_variables[351]*eskill[107]`
+        self._atkspeed_351 = n
         if not base:
             if self._var(232) != 0:
                 for j in self._var(232):
@@ -2011,6 +2014,15 @@ class GameActor:
     @property
     def atkspeed(self) -> int:
         return self._calc_atkspeed()
+
+    @property
+    def atkspeed351(self):
+        """`atkspeed` 中途写进 `$game_variables[351]` 的那个 n（`!_base` buff 前）。
+
+        107 无影拳读它；它是**随配装变的**，不能读存档里旧的 var351。
+        """
+        self._calc_atkspeed()
+        return self._atkspeed_351
 
     @property
     def miss(self):

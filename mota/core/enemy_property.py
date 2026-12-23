@@ -190,6 +190,7 @@ class ActorView:
         "vampire", "magicvp", "sprecover2", "sprate",
         "equip_id", "skills", "states", "states_turn", "name",
         "armorbreak", "atkspeed", "hprecover", "sprecover", "shield",
+        "atkspeed351",
         "hitrate", "miss", "defence", "magicdef", "skilldam",
         "decelresi", "all_skill", "base_str", "magicpower",
         "power1", "power2", "power3", "skillminus",
@@ -967,7 +968,7 @@ class EnemyProperty:
         )
         implemented_passives = (
             4, 5, 6, 9, 13, 14, 18, 21, 31, 32, 45, 46, 54, 55, 68,
-            72, 153, 203, 223, 280,
+            72, 153, 203, 223, 280, 107,
         )
         # 96098059:1471-1477：暗夜猎影只在「夜晚」生效。
         # $ymjl 由夜幕降临（技能 296，68781466:719-723）置 1；
@@ -3704,6 +3705,35 @@ class EnemyProperty:
                 self.oldeshieldcomp[i] -= svi(fv, 0)
                 self.eshield[i] = self.actor.rshield(self.oldeshield[i])
                 buffs[i] = svi(fv, 1)         # 攻速削减值，mturn_combo_ok 用
+        elif sid == 106:                       # 778-793 阳炎之索
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            first = int(a[1]) if len(a) > 1 else 0
+            if self._est(233) is not None:          # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0 and self._est(345) != 1 \
+                        and self._est(362) != 1:
+                    self.ejiaoxie(q, first)
+                    self.emisszero[q] += 1
+                    self.edebuff[q].append(
+                        [first, self.efight[q][self.eturn[q]],
+                         self.efightvalue[q][self.eturn[q]], q, False])
+            else:
+                self.mdebuff.append([first, self.efight[q][self.eturn[q]],
+                                     self.efightvalue[q][self.eturn[q]], q])
+                self.mjiaoxie(first)
+                self.mmisszero += 1
+        elif sid == 108:                       # 794-801 火焰壁垒
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            cur = self._est(108)
+            if cur is None:
+                cur = []
+                self._est_set(108, cur)
+            while len(cur) <= q:
+                cur.append(None)
+            if self._var(371) != 3:
+                cur[q] = [int(a[1]), int(a[0])]
+            else:
+                cur[q] = [0.6 * int(a[1]), int(a[0])]
         else:
             raise NotImplementedError(
                 "怪物主动技能 %d 未复刻：65115778:46-1734" % sid)
@@ -4087,6 +4117,19 @@ class EnemyProperty:
                 val = int((1 - hprate) * 100 * float(self.eskill[q][sid]))
                 self.oldecombo[q] += val
                 self.eskill[q][sid] = val
+            self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
+            return
+        if sid == 107:  # 无影拳
+            # 79368735:159-161：
+            #   @oldecombo[q] -= $data_enemies[@elist[q]].agi - $game_variables[351]*@eskill[q][107].to_f
+            # $game_variables[351] 不是存档里的旧值：★主角面板属性:1786 的
+            # atkspeed 会写 `$game_variables[351]=n`（随配装变）；core 用 actor
+            # 上重算的 atkspeed351 取它。
+            v351 = getattr(self.actor, "atkspeed351", None)
+            if v351 in (None, 0):
+                v351 = self._var(351)
+            self.oldecombo[q] -= (attr_of(self.enemy_data(q), "agi", 0)
+                                  - v351 * float(self.eskill[q][sid]))
             self.ecombo[q] = math.sqrt(max(self.oldecombo[q], 0)) / 10.0
             return
         if sid == 5:  # 79368735:18-20 上位威压
@@ -5075,8 +5118,15 @@ class EnemyProperty:
             raise NotImplementedError("魔法护盾 390 未复刻：5552905:1603-1605")
         if self._est(360) is not None:
             raise NotImplementedError("estatus360 未复刻：5552905:1606-1617")
-        if self._est(108) is not None:
-            raise NotImplementedError("estatus108 未复刻：5552905:1618-1628")
+        if self._est(108) is not None:              # 1618-1628 火焰壁垒吸收
+            sh = self._est_q(108, q)
+            if sh is not None:
+                if sh[0] >= dam:
+                    sh[0] -= dam
+                    dam = 0
+                else:
+                    dam -= sh[0]
+                    sh[0] = 0
         if self.ehudun[q] > 0:
             raise NotImplementedError("护盾 @ehudun 未复刻：5552905:1629-1636")
         return dam
@@ -5388,8 +5438,10 @@ class EnemyProperty:
         """`5552905:1640`：玩家固定魔法伤害。"""
         if self.ebkb[q] > 0:
             return 0
-        if self._est(108) is not None:
-            raise NotImplementedError("火焰壁垒未复刻：5552905:1642-1648")
+        if self._est(108) is not None:              # 1642-1648 壁垒挡固定魔法伤害
+            sh = self._est_q(108, q)
+            if sh is not None and sh[0] > 0:
+                return 0
         if self.mequip_has(134) and attr_of(self.enemy_data(q), "dex", 0) >= 998:
             raise NotImplementedError("永恒之盘未复刻：5552905:1649-1651")
         if self.mequip_has(151) or self.mequip_has(166):
@@ -5506,9 +5558,16 @@ class EnemyProperty:
             d += self.eholydam(float(self.eskill[i][17]))
         if self.have_skill(i, 268):
             raise NotImplementedError("回合被动技能 268 未复刻：5552905:1121-1125")
-        for key in (287, 305, 108):
+        for key in (287, 305):
             if self._est(key) is not None:
                 raise NotImplementedError("estatus%d 回合伤害未复刻：5552905:1118-1137" % key)
+        if self._est(108) is not None:            # 1129-1137 火焰壁垒
+            sh = self._est_q(108, i)
+            if sh is not None:
+                if sh[0] <= 0:
+                    self._est(108)[i] = None
+                else:
+                    d += self.magicdam(i, sh[1])
         if self.got_p_val(self.elist[i], 118):
             raise NotImplementedError("飓风未复刻：5552905:1138-1158")
         return d
