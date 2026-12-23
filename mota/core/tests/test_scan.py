@@ -60,7 +60,7 @@ def view_of(ga: GameActor) -> ActorView:
         value = getattr(ga, key, None)
         if value is not None:
             data[key] = value
-    return ActorView(data)
+    return ActorView(data, src=ga)
 
 
 class TestEquipScan(unittest.TestCase):

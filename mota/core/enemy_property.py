@@ -195,9 +195,14 @@ class ActorView:
         "power1", "power2", "power3", "skillminus",
     )
 
-    def __init__(self, data: dict | None = None, ruby_obj: Any = None) -> None:
+    def __init__(self, data: dict | None = None, ruby_obj: Any = None,
+                 src: Any = None) -> None:
         self._data: dict = dict(data or {})
         self._obj = ruby_obj
+        # `src` 是 GameActor：buff 三兄弟（check_buff/get_buff_time/get_buff_lv）
+        # 真实数据源是 `$game_variables[232]`，而 `states`/`states_turn` 是另一套，
+        # 有 src 时直接委托过去。
+        self._src = src
         if ruby_obj is not None and not self._data:
             for key in self.FIELDS:
                 value = attr_of(ruby_obj, key)
@@ -253,11 +258,18 @@ class ActorView:
         return 1 + (-a * 0.06)
 
     def check_buff(self, buff_id: int) -> bool:
-        """`Game_Actor#check_buff`：样本 actor 的 `states` 为空，只做成员判断。"""
+        """`Game_Actor#check_buff`（82264575:97-121）：读 `$game_variables[232]`。"""
+        src = getattr(self, "_src", None)
+        if src is not None:
+            return src.check_buff(buff_id)
         states = self._data.get("states") or []
         return buff_id in states
 
     def get_buff_time(self, buff_id: int) -> int:
+        """`Game_Actor#get_buff_time`（82264575:125-137）：读 `$game_variables[232]`。"""
+        src = getattr(self, "_src", None)
+        if src is not None:
+            return src.get_buff_time(buff_id)
         turns = self._data.get("states_turn") or {}
         try:
             return int(turns.get(buff_id, 0) or 0)
@@ -265,6 +277,9 @@ class ActorView:
             return 0
 
     def get_buff_lv(self, buff_id: int) -> int:
+        src = getattr(self, "_src", None)
+        if src is not None:
+            return src.get_buff_lv(buff_id)
         return self.get_buff_time(buff_id)
 
     def __repr__(self) -> str:
@@ -734,13 +749,29 @@ class EnemyProperty:
             else:
                 self.oldeshield.append(0)
                 self.enomagic.append(1)
-            # 暗绘 / 崩裂禁锢（96098059:190-211）：样本 var388/var303 是空 Hash
-            dark = self._var(388)
-            if isinstance(dark, dict) and dark:
-                raise NotImplementedError("暗绘（var388）未复刻：96098059:190-201")
-            crack = self._var(303)
-            if isinstance(crack, dict) and crack:
-                raise NotImplementedError("崩裂禁锢（var303）未复刻：96098059:203-211")
+            # 暗绘（var388）/ 崩裂禁锢（var303）：96098059:190-211
+            #   var388[map_id] 每项 [evid, atk, pdef, hp上限]（暗绘改写；hp>0 才取 min）
+            #   var303[map_id] 每项 [evid, atk%, pdef%]（按百分比乘）
+            ev = self._evlist_at(i)
+            if ev not in (0, None):
+                dark = self._var(388)
+                if isinstance(dark, dict):
+                    row = dark.get(self.state.map_id)
+                    if row is not None:
+                        for j in row:
+                            if len(j) >= 4 and j[0] == ev:
+                                self.ea[i] = float(j[1])
+                                self.ed[i] = float(j[2])
+                                if float(j[3]) > 0:
+                                    self.ehp[i] = min(self.ehp[i], float(j[3]))
+                crack = self._var(303)
+                if isinstance(crack, dict):
+                    row = crack.get(self.state.map_id)
+                    if row is not None:
+                        for j in row:
+                            if len(j) >= 3 and j[0] == ev:
+                                self.ea[i] = self.ea[i] * float(j[1]) / 100
+                                self.ed[i] = self.ed[i] * float(j[2]) / 100
             if self.mequip_has(200):     # 圣剑 96098059:222-228
                 base = attr_of(e, "eva", 0)
                 ratio = 0.36 if (self.mequip_has(137) or self.mequip_has(115)) else 0.3

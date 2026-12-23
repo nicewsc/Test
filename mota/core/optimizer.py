@@ -226,7 +226,7 @@ def actor_view(actor: GameActor) -> ActorView:
         value = getattr(actor, key, None)
         if value is not None:
             data[key] = value
-    return ActorView(data)
+    return ActorView(data, src=actor)
 
 
 def evaluate(
