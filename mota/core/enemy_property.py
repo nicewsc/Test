@@ -2814,6 +2814,10 @@ class EnemyProperty:
                         self.mdebuff.append(
                             [6 if self.devotion else 4, 229, 0.12, 0, False])
                         self._est_set(229, True)
+                if sid == 229:
+                    # 75381327:1612-1613：229 的无条件 debuff（3 回合，到期按
+                    # 血量比例 0.08 斩杀；见 player_end_debuff 的 229 分支）
+                    self.mdebuff.append([3, 229, 0.08, 0, False])
                 return self._my_skill_tail(spc, first)
 
             # ---- if 分支：AOE（原逻辑）----
@@ -4783,6 +4787,12 @@ class EnemyProperty:
                             self.edamage -= self.magicvp * min(tdam, self.ehp[j])
                         self.edamage -= min(tdam, self.ehp[j])
                         self.ehp[j] -= tdam
+        elif sid == 229:  # 37263335:97-100 雪葬斩杀
+            # 到期时若目标血量比例 < i[2]（0.08）且不是魔免，即死
+            rt = self.rtarget
+            if (self.ebkb[rt] == 0 and self.ehp[rt] > 0
+                    and self.ehp[rt] / self.emaxhp[rt] < i[2]):
+                self.ehp[rt] = 0
         elif sid == 521:  # 魔童之爪：Ruby 的 player_end_debuff 里没有 when 521，到期是 no-op
             pass
         elif sid == 522:  # 妖精长枪
