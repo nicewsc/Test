@@ -5482,7 +5482,14 @@ class EnemyProperty:
             else:
                 d += self.epoison_physical(
                     q, self.mmaxhp * float(self.eskill[q][37]) / 100.0 * fq) * combo
-        for sid in (96, 119, 175, 233, 276):  # 1004-1057 阎刃/腐尸毒/重型机炮等
+        if self.have_skill(q, 96):            # 1004-1011 阎刃
+            a = str(self.eskill[q][96]).split("-")
+            _v = (self.mmaxhp * float(a[1]) / 100.0 + float(a[0])) * fq
+            if self._est(230) == 2:
+                d += self.magicdam0(q, _v) * combo
+            else:
+                d += self.magicdam(q, _v) * combo
+        for sid in (119, 175, 233, 276):       # 1012-1057 腐尸毒/重型机炮等
             if self.have_skill(q, sid):
                 raise NotImplementedError(
                     "怪物法球技能 %d 未复刻：5552905:1004-1057" % sid)
