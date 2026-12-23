@@ -149,6 +149,83 @@ def monster_damage(eid, patk, pdef, hp, php):
     return rules.damage(eid, patk, pdef)
 
 
+# ---------------------------------------------------------------------------
+# L1：精确核（mota.core）接入
+#   原来 monster_damage 走 rules.damage 的经验模型；下面这些函数走 core
+#   （EnemyProperty → 和 Ruby 逐值对齐的那套）。只在调用时 import，不影响原流程。
+# ---------------------------------------------------------------------------
+
+def _core_ready():
+    """把仓库根加进 sys.path（panel 里运行时通常没有）。"""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+
+def core_state(path):
+    """存档 (.rxdata) 或世界快照 (.bin) → mota.core.state.State"""
+    _core_ready()
+    from mota.core.state import State
+    if path.lower().endswith(".bin"):
+        return State.from_world(path)
+    return State.from_save(path)
+
+
+def core_monster_damage(state, eid, evid, equips=None):
+    """core 精确算一只怪 → (damage, spcost, turncount)"""
+    _core_ready()
+    from mota.core.game_actor import GameActor
+    from mota.core.enemy_property import EnemyProperty
+    from mota.core.optimizer import actor_view
+    import mota.core.optimizer as _opt
+    actor = GameActor(state, equips=list(equips) if equips else None)
+    prop = EnemyProperty(state, eid, evid, battlesw=True,
+                         actor=actor_view(actor))
+    prop.cal_enemy()
+    return prop.got_damage(), prop.got_spcost(), prop.turncount
+
+
+def core_map_monsters(state):
+    """当前地图的怪 [(evid, eid)]（和 scan_saves 同一套判定）"""
+    out = []
+    for evid in sorted(state.map_events, key=lambda x: int(x)):
+        label = state.event_name(int(evid))
+        if not label.startswith("怪物"):
+            continue
+        digits = "".join(ch for ch in label[2:] if ch.isdigit())
+        if digits:
+            out.append((int(evid), int(digits)))
+    return out
+
+
+def core_report(path):
+    """用 core 的精确核打印当前地图（存档/快照）每只怪的 damage。"""
+    if not path:
+        _core_ready()
+        from mota.core.state import DEFAULT_GAME_DIR
+        path = os.path.join(DEFAULT_GAME_DIR, "helper", "io", "dsh_world.bin")
+    state = core_state(path)
+    _core_ready()
+    from mota.core.game_actor import GameActor
+    actor = GameActor(state)
+    print("快照：%s" % path)
+    print("地图 %s  装备 %s" % (state.map_id, list(actor.equip_id)))
+    print()
+    for evid, eid in core_map_monsters(state):
+        try:
+            dmg, spc, tc = core_monster_damage(state, eid, evid)
+            extra = ""
+            try:
+                from mota.core.enemy_property import attr_of
+                extra = str(attr_of(state.enemy_data(eid), "name", ""))
+            except Exception:
+                pass
+            print("  evid=%-4d eid=%-4d %-28s damage=%-12s spcost=%-8s turn=%s"
+                  % (evid, eid, extra[:28], dmg, spc, tc))
+        except NotImplementedError as exc:
+            print("  evid=%-4d eid=%-4d 未实现：%s" % (evid, eid, str(exc)[:80]))
+
+
 def main():
     mid = 7
     d = load(mid)
@@ -235,4 +312,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--core" in sys.argv:
+        _i = sys.argv.index("--core")
+        core_report(sys.argv[_i + 1] if _i + 1 < len(sys.argv) else None)
+    else:
+        main()

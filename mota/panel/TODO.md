@@ -280,6 +280,27 @@ motaSave306.rxdata 是玩游戏新存的档（存档数 305 → 306）。
   gold 172/0/2、342/342；unittest 117 OK
 ```
 
+### L1 起步：plan.py 接上 core 精确核（2026-12-23 晚）
+
+```
+mota/panel/plan.py 新增：
+  core_state(path)        存档(.rxdata)/世界快照(.bin) → mota.core.state.State
+  core_monster_damage(state, eid, evid, equips=None) → (damage, spcost, turncount)
+  core_map_monsters(state) → [(evid, eid)]
+  core_report(path) + CLI：python mota/panel/plan.py --core <save|world>
+    用 core 精确核打印当前地图每只怪的 damage/spcost/turncount
+
+验证：
+  motaSave306（地图229，7 只）：eid291 102391/-6 … 和之前一致
+  live 快照（地图246，0 只）跑通
+
+还差：
+  main() 的 safe monster 走 monster_damage(eid, st["atk"], st["dfn"],...)，
+  st 是「假想状态」（atk/dfn/hp 由拾取累加）——和 core 的 GameActor 状态模型
+  不是一套。下一步要把 main() 的假想状态换成 core 的 State/GameActor，
+  才能把 rules.damage 整段替掉。
+```
+
 ## 新发现：地图 177（归亡死域核心）的缺口
 
 > 来源：`motaSave289.rxdata` 的 17 只怪，core vs ruby **0/17 一致**

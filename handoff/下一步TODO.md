@@ -79,6 +79,10 @@ unittest：117 OK (1 skipped)
 4. 再往后 L2：单图最优（资源约束最短路）
 ```
 
+> 2026-12-23 晚：L1 起步已做 —— plan.py 加了 core_state / core_monster_damage /
+> core_report，`python mota/panel/plan.py --core <save|world>` 能打精确 damage。
+> 还没把 main() 的假想 st（atk/dfn/hp）换成 core 的 State/GameActor。
+
 ## 六、调试工具（在 .tmp，用完可删）
 
 ```
