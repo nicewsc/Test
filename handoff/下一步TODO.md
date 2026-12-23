@@ -116,3 +116,16 @@ scan_saves  已收进 mota/core/tools/scan_saves.py
 · ActorView 是 M2 的旧占位：fields 拷贝了 states/states_turn，但真正源是
   var232 —— 用 src 委托 GameActor 的方法就不会再错。
 ```
+
+## 八、备忘：全游戏最优路径的可行性（2026-12-23 记录）
+
+详细见 `handoff/全游戏最优路径可行性.md`。要点：
+
+- 战斗无随机（rand 0 次）→ 可以做精确比较。
+- 但现在只有「单场代价函数」：`state + 怪物 → damage/spcost/turncount`。
+- 还缺三层：① 事件解释器（门/钥匙/开关/宝箱/剧情，RPG Maker event command）
+  ② 状态转移（经验→升级、装备、变量）③ 搜索（状态空间 + dominance 剪枝）。
+- 现状：`mota/panel/plan.py` 已有单图 micro planner，但伤害用 `rules.damage`
+  的经验模型，不是 core 精确核。
+- 路线：L1 core 接进 plan.py（小，先做）→ L2 单图最优（资源约束最短路）
+  → L3 跨图（事件解释器）→ L4 全游戏（分章 + beam/DP）。
