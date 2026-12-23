@@ -386,11 +386,14 @@ class _Reader:
         if c >= 252:
             n = 256 - c
             self._need(n)
+            # Ruby 的负数变长整数：读 n 个字节无符号小端，再减去 2^(8n)。
+            # 不能用 signed=True：-227 编码为 ff 1d（1 个字节只装得下 29），
+            # 最高位并没有置 1，按有符号解出来会是 +29。
             value = int.from_bytes(
-                self.data[self.pos : self.pos + n], "little", signed=True
+                self.data[self.pos : self.pos + n], "little"
             )
             self.pos += n
-            return value
+            return value - (1 << (8 * n))
         # c == 251：Ruby 的 w_long 不会生成这个字节。
         raise MarshalError(f"invalid long marker 0x{c:02x} at offset {self.pos - 1}")
 
