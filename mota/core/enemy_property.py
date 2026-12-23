@@ -2016,6 +2016,12 @@ class EnemyProperty:
         self.battle_init()
         if not self.battlesw:
             return
+        # Ruby 的 `result` 是方法级局部变量，在 while 循环里跨迭代保留：
+        #   `result=my_skill if @mturn<@mfight.size`
+        # 条件为假时**不赋值**，result 还是上一轮的值（true）→ `if !result`
+        # 不成立 → 不会 `@mturn-=1`。core 原来写成 `... else None`，把
+        # result 清成 None 就多减了一次（motaSave281 的 228：mturn 2 vs 4）。
+        result: Any = None
         guard = 0
         while (
             self.mturn < len(self.mfight) or not self.eall_fin()
@@ -2030,7 +2036,8 @@ class EnemyProperty:
                 if self.mturn == 0 and self.first_sign:
                     self.player_first_active()
                 if self.mcanspell == 0:
-                    result = self.my_skill() if self.mturn < len(self.mfight) else None
+                    if self.mturn < len(self.mfight):
+                        result = self.my_skill()
                     if not _truthy(result):
                         self.mturn -= 1
                 else:
@@ -2882,6 +2889,18 @@ class EnemyProperty:
                         if self._var(371) == 2:
                             self.ed[i] *= 0.9
                             self.edebuff[i].append([8, 357, 0, i, False])
+
+                # 75381327:1442-1523 雪葬系在 AOE 分支的 case（core 原来整段没有）
+                if sid == 242:                    # 雪葬LV2
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[i] += 1
+                    _a3 = ruby_to_i(a[3])
+                    self.oldecombo[i] -= _a3
+                    self.espcomp[i] += _a3
+                    self.ecombo[i] = math.sqrt(max(self.oldecombo[i], 0)) / 10.0
+                    self.edebuff[i].append(
+                        [6 if self.devotion else 4, 242, _a3, i, False])
 
             return self._my_skill_tail(spc, first)
 
