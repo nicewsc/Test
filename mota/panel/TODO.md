@@ -190,7 +190,7 @@ pair_live 里 Python 先读一次 State，Ruby 稍后又自己读一次文件把
 全量 scan_saves / gold 读存档文件，不受影响。
 ```
 
-### ⬜ 新缺口：新快照地图 219 的 eid 289（法球技能 96 未复刻）
+### ✅ 新快照地图 219 的 eid 289 修好（法球技能 96 阎刃）
 
 ```
 冻结副本（2026-12-23 晚）：
@@ -199,6 +199,72 @@ pair_live 里 Python 先读一次 State，Ruby 稍后又自己读一次文件把
   未实现 = eid 289（evid 7 和 75）× 2 种配装
   NotImplementedError: 怪物法球技能 96 未复刻：5552905:1004-1057
   （栈：eturn_damage → enormal_attack → 法球 96）
+
+已修：ruby rxdata 115:1004-1011 阎刃
+    if have_skill(q,96)
+      a=@eskill[q][96].split("-")
+      if @estatus[230]==2
+        d+=magicdam0(q,(@mmaxhp*a[1].to_f/100.0+a[0].to_f)*fq)*combo
+      else
+        d+=magicdam(q,(@mmaxhp*a[1].to_f/100.0+a[0].to_f)*fq)*combo
+      end
+    end
+  eid 289 冰封地狱岩:130:1000-1 → eskill[96]='1000-1'
+  core 原来把 (96,119,175,233,276) 一起 raise；实现 96，留 119/175/233/276。
+  → 冻结快照 地图 219：30/30 一致、未实现 0（原 26/0/4）
+  → 全量 5669 只仍 0 差异；gold 绿；unittest 117 OK
+```
+
+### ✅ 新快照带来的缺口（2026-12-23 下午）
+
+```
+快照地图 219 → eid 289 → 怪物法球技能 96 未复刻
+  ruby rxdata 115:1004-1011 阎刃：
+    a=@eskill[q][96].split("-")
+    d+=magicdam(q,(@mmaxhp*a[1].to_f/100.0+a[0].to_f)*fq)*combo   (230==2 用 magicdam0)
+  实现 96；同组 119/175/233/276 仍 raise。
+  冻结快照 219：30/30 一致。
+
+快照地图 230 → eid 295 无影的炼 → 107 无影拳 / 108 火焰壁垒 / 106 阳炎之索 未复刻
+  · 107 无影拳（怪物非永久被动 114:159-161）
+      @oldecombo[q] -= agi - $game_variables[351]*@eskill[q][107].to_f
+    重要发现：$game_variables[351] 不是存档旧值！★主角面板属性:1786 的 atkspeed
+      里 `$game_variables[351]=n`（n*=atsp 之后、if !base 的 buffs 之前）→ 随配装变
+      （默认装备 420，随机配装 240）→ oldecombo 1680 vs 960 → ecombo 4.0988 vs 3.0984
+    修：_calc_atkspeed 记 self._atkspeed_351 = n；GameActor.atkspeed351 属性；
+        ActorView.FIELDS 加 "atkspeed351"；107 分支用 actor.atkspeed351（拿不到退回 _var(351)）。
+  · 106 阳炎之索（116:778-793）：照 89 的写法（a[1]），ejiaoxie/mjiaoxie
+  · 108 火焰壁垒（116:794-801 + 115 的 1129/1618/1642）：
+      estatus[108][q]=[a[1].to_i,a[0].to_i]（var371==3 时 [0]×0.6）
+      1129-1137 eturn_damage2 每回合 magicdam(i,sh[1])（sh[0]<=0 清掉）
+      1618-1628 emagicdam 吸盾；1642-1648 emagicdam2 盾>0 返回 0
+      （backlashdam 的 108 吸收之前已实现）
+  冻结快照 230：295 两种配装 2/2 一致（原来 0/2 未实现）。
+```
+
+### ⬜ 新缺口：motaSave306（地图 229）的 eid 291 → 怪物被动 104 狂战士之血
+
+```
+motaSave306.rxdata 是玩游戏新存的档（存档数 305 → 306）。
+全量 5696 只：一致 5695 / 差异 1
+  motaSave306 地图 229 怪 7：eid 291 evid 13
+    core RAISE: 怪物被动 104 未复刻：96098059:503-978
+    ruby = (102391, -6)
+
+104 狂战士之血 涉及（rxdata）：
+  113:755  battle_init 入口：@estatus[104]=[]; @estatus[104][q]=[0,0,0]; enemy_new_pass(q,104)
+  114:157  enemy_new_pass 104：@evampire[q] += @eskill[q][104].split("-")[2].to_f/100.0
+  114:407  反向（还原）：@evampire[q] -= ...
+  115:240  （怪物回合）if @estatus[104]!=nil → hskup(q) if @estatus[104][q]!=nil
+  115:473  if @estatus[104]!=nil → hskreturn(q) if @estatus[104][q]!=nil
+  115:561  after_battle 前：if have_skill(q,104) && !hasika(q) → edamage=次大, nowin=1, battle_end
+  115:905  enormal_attack：if have_skill(q,104) → hskup(q) if estatus[104][q][2]==2; combo=@ecombo[q]
+  115:1065 enormal_attack 末尾：hskreturn(q) if @estatus[104][q][2]==2
+  115:1165 after_battle：if @evampire[q]>0 && !have_skill(q,104) → 老逻辑（狂战士之血另算）
+  116:1775 counterskill：hskup(i) if [i][2]==0; skip=true if [i][2]==1
+  116:1883 counterskill 末尾：hskreturn(i) if [i][2]==0
+  116:3571 hskup(q) / 3579 hskreturn(q)
+  119:3    hasika(q)   ← 另一脚本（index 119）
 ```
 
 ## 新发现：地图 177（归亡死域核心）的缺口
