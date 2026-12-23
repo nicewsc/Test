@@ -2577,6 +2577,29 @@ class EnemyProperty:
             return 0
         return int(sp * self.actor.skillminus * 1.000001)
 
+    def _my_skill_tail(self, spc: float, first: float = 1) -> Any:
+        """`75381327:1741-1753` 参数技能（雪葬 229/242/273/335/336/357 系）的公共尾巴。
+
+        蓝耗按 `spc*first`、success_magic、仙灵之心 afterevent[101]；最后
+        `!switch274` 时 `mturn+=1` 并**链式** `return my_skill if @mturn<mfight.size`。
+        这条链很关键：229 用完 mturn 0→1，下一项是 0（`my_skill` 返回 true）后
+        本轮收尾还要再 `mturn+=1` → 每回合推进两格，回合数才对得上。
+        """
+        self.spcost += spc * first
+        self.success_magic(spc * first)
+        if self.mequip_has(169) or self.mequip_has(55):   # 仙灵之心
+            self.afterevent.append([101, 0])
+        if not self._switch(274):
+            self.mturn += 1
+            if self.mdcskill == 1 and not self._switch(199):  # 挑战头巾
+                self.mturn -= 1
+                self.mdcskill = 0
+                self.my_skill(1.5)
+                return True
+            if self.mturn < len(self.mfight):
+                return self.my_skill()
+        return True
+
     def success_magic(self, spc: float) -> None:
         """`37263335:2841`：一次成功的施法处理。
 
@@ -2791,8 +2814,7 @@ class EnemyProperty:
                         self.mdebuff.append(
                             [6 if self.devotion else 4, 229, 0.12, 0, False])
                         self._est_set(229, True)
-                self.spcost += spc
-                return True
+                return self._my_skill_tail(spc, first)
 
             # ---- if 分支：AOE（原逻辑）----
             target = self.is_bkb(self.rtarget)
@@ -2857,8 +2879,7 @@ class EnemyProperty:
                             self.ed[i] *= 0.9
                             self.edebuff[i].append([8, 357, 0, i, False])
 
-            self.spcost += spc
-            return True
+            return self._my_skill_tail(spc, first)
 
 
         raise NotImplementedError(
