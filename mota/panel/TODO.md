@@ -178,6 +178,29 @@ core 的 player_end_debuff 把 229 落到 else: pass → 没斩杀。
 验证：motaSave281 14/14；全量 5669 只：一致 5669 / 差异 0
 ```
 
+### 2026-12-23 晚：快照随时变 → 冻结副本再跑 live
+
+```
+用户正在玩，dsh_world.bin 随时变。
+pair_live 里 Python 先读一次 State，Ruby 稍后又自己读一次文件把 --world 传进去——
+中途换图/换装 → 两边读到不同快照 → 假差异（283/286 那一次）。
+做法：跑 live 前把 helper/io 的 dsh_world.bin + dsh_supskill.txt 复制到
+.tmp/io_frozen/，再 `python -m mota.core.tools.pair_live --io .tmp/io_frozen`。
+（State.from_world 还会读同目录的 dsh_supskill.txt，两份都要）
+全量 scan_saves / gold 读存档文件，不受影响。
+```
+
+### ⬜ 新缺口：新快照地图 219 的 eid 289（法球技能 96 未复刻）
+
+```
+冻结副本（2026-12-23 晚）：
+  地图 219，15 只怪，装备 [150,154,149,155,147,157]
+  30 条：一致 26 / 差异 0 / core 未实现 4
+  未实现 = eid 289（evid 7 和 75）× 2 种配装
+  NotImplementedError: 怪物法球技能 96 未复刻：5552905:1004-1057
+  （栈：eturn_damage → enormal_attack → 法球 96）
+```
+
 ## 新发现：地图 177（归亡死域核心）的缺口
 
 > 来源：`motaSave289.rxdata` 的 17 只怪，core vs ruby **0/17 一致**
