@@ -74,8 +74,8 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
 
 ## 今日已完成（2026-12-23）
 
-> 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 4 个根因，**95 → 41**（7 个存档）。
-> 全量扫描数字：5592 只（存档又多了几个），一致 5551 / 差异 41。
+> 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 5 个根因，**95 → 13**（只剩 motaSave281）。
+> 全量扫描数字：5592 只，一致 5579 / 差异 13。
 
 ### ✅ ① ActorView 的 buff 方法改读 var232（motaSave297 的 279 修好）
 
@@ -135,38 +135,49 @@ core 的 229/242/273/335/336/357 分支没有这段。
 → 全量 59 → 41：223 地图 156 18→2、181 地图 124 1→0、166 地图 102 2→1
 ```
 
-### ⬜ 剩余 41 条（7 个存档）
+### ✅ ⑤ 雪葬 229 的斩杀 debuff（motaSave167 修好；41 → 13）
 
 ```
-motaSave94  地图 65   差 12  （eid 73/68/74，同上一轮）
-motaSave116 地图 76   差 3   （eid 42 等）
-motaSave166 地图 102  差 1
-motaSave167 地图 102  差 5   （eid 118 x4、eid 130）
-motaSave191 地图 145  差 5
-motaSave223 地图 156  差 2
-motaSave281 地图 188  差 13
+player_end_debuff 缺 `when 229 #雪葬斩杀`（script_118 技能效果处理:97-100）:
+    if @ebkb[@rtarget]==0 && @ehp[@rtarget]>0 && @ehp[@rtarget]/@emaxhp[@rtarget] < i[2]
+      @ehp[@rtarget]=0   # 即死
+    end
+core 的 player_end_debuff 把 229 落到 else: pass → 没斩杀。
+
+229 的 debuff 也没挂上：
+  rxdata 75381327:1611-1613（单目标分支）: when 229 → @mdebuff.push([3,229,0.08,0,false])
+  core 的 229 分支把 [6/4,229,0.12,...] 挂在 len(a)>3 里；a='600-25-1' 只有 3 段 → 没 push。
+
+修复：player_end_debuff 加 229 分支 + 229 单目标出口无条件 push [3,229,0.08,0,False]
+验证：motaSave167 13/18 → 18/18
+→ 全量 41 → 13：94/116/166/191/223 也全归零，只剩 motaSave281
 ```
 
-### 🔎 进行中：motaSave167 的 eid=118（差 5：118×4 + 130）
+### ⬜ 剩余 13 条（1 个存档）
 
 ```
-118 恐怖之种:10-30（技能 44 法力燃烧）
-  core damage=-114 turncount=3 spcost=35
-  ruby damage=-76  turncount=2 spcost=25
+motaSave281 地图 188 差 13（eid 225/228/234/235/236 等 5 类）
+  eid=228 core 10926 vs ruby 10837；eid=235 68687 vs 68178；eid=236 67631 vs 67270
+  eid=234 17877 vs 17527；eid=225 2193 vs 2125
+  spcost 也略差：core 35 vs ruby 34.205（228）
+  turncount 都是 3；mturn core 2 vs ruby 4（228）
+```
 
-已做：
-  · 发现玩家 mfight=[229,0,...,0,28]，mturn 0 → 229。
-  · core 缺 229 系公共尾巴（上面 ④ 已修），修完 mturn 与 ruby 对齐了
-    （tc=1 时 mturn=2 一致），damage 数字仍未变（-114/35 vs -76/25）。
-  · ruby 轨迹：tc=1 mturn=2 ehp 1770.33 → ehp 252.67 → ehp 0（同一 tc）
-    → tc=2 mturn=3 edmg=-76 sp=25；core：tc=1 ehp 252.67 → 怪物施法 44
-    （sp 25→35、edmg -38→-76）→ tc=2 → ehp 0 → tc=3。
-  · 即 ruby 在 tc=1 就把怪打到 0，进入「对 A」阶段（rxdata 115 的
-    `while ealive?` 637-...，即 core 的 _post_loop）；core 多跑了一轮主循环。
-  · 推测：core 的 _post_loop 前置分支（eatimes 计算 / 触发条件）没对，
-    或者进入 _post_loop 的条件（mcanattack/mcanspell 等）不同。
-  · 注意：rxdata 的 75381327（1896 行）与 archive 的 75381327（3791 行）内容
-    不同（rxdata 把 229 系拆成多个 when，archive 是合并 when）。以 rxdata 为准。
+### 🔎 进行中：motaSave281 的 228（地图 188）
+
+```
+玩家 mfight = [242]（雪葬LV2），var284=226，sw206=True
+core: damage=10926 turncount=3 spcost=35 mturn=2
+ruby: damage=10837 turncount=3 spcost=34.205 mturn=4
+mdebuff 两边一致：[[1,522,1.0,0,True],[5,47,'6-250-50',0]]
+eskill [{82:'30'}]、ehp [-170.7486572386442] 一致；ecombo/ma/md/mshield 一致。
+
+线索：
+  · spcost 34.205 是带小数的 → 是不是 first != 1 的调用、或者 rmcost 的输入不同
+  · mturn 2 vs 4 → 242 的 tail 之后 my_skill 被调用的次数不一样
+  · mfight 只有一个 242（size=1）：tail 的 mturn+=1 → 1 不再 < size →
+    `return my_skill if @mturn < @mfight.size` 不触发，return true。
+    之后 cal_enemy 每一步怎么算 mturn，要和 ruby 对齐看。
 ```
 
 ## 新发现：地图 177（归亡死域核心）的缺口
