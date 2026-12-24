@@ -318,6 +318,47 @@ mota/panel/plan.py 新增：
   才能把 rules.damage 整段替掉。
 ```
 
+### ✅ 2026-12-25：地图 244-287 一大波新技能（316 → 348 存档，104 条差异清零）
+
+```
+快照一路上涨：247 → 257 → 保存到 348 个档、6309 只怪（其中 104 条差异）
+根因（按出现量）：
+  怪物技能 94 掘地穿刺 47          怪物主动技能 118 飓风 23
+  先手/无限精力 114/259/298 14     法球 154 幽冥之触 14
+  首发法球 310 法术反制 3          主动 116 决斗 1
+  怪物被动 99 镜像 1               飓风 eturn_damage2(1138-1158) 1
+
+实现的：
+· 装备 174 不洁之像：battle_init → afterevent.push([27,"3-3-100000-0"])
+· 111 风漩：enemy_skill 844-848；mcleardebuff 272-277；player_end_debuff 975-981
+  （注意两个 when 111 不是同一个函数：272 是每回合 mcleardebuff，975 是到期）
+· player_end_debuff 缺整段 skilldmg 尾巴（1067-1098）→ 补（buff34/腾焰斗篷/
+  mofang/知识之书/buff28/`self.edamage += skilldmg.to_f`）
+· 314 痛苦尖叫：enemy_skill 1650-1652（edebuff push）；ecleardebuff 3207-3218
+· 113 野性掠夺：first_attack_debuff 1937-1953（actor.base_str * states.str_rate）
+· **var163/292 计数去重**：new_enemy 里 `if $floorenemies.include?(i)==false`
+  → 同一 eid 只算一次（map257 有 3 个「怪物325」事件，只能计 1）
+  core 之前按事件数数 → 3 → 亡灵协同 ehp ×2.2 错
+· **map_dam 的 hunt 不是 0**：`$game_variables[395][map_id][evid]`
+  （map257 evid66 = 100000 → ehp 132000→32000）。
+  旧注释「快照没有 hunt、按 0」是错的；同时 enemy_fuck 取 var396[map][evid][1]
+· 94 掘地穿刺（1497-1514）：hidden_or_mzm / tdcheck2 → pop；否则 mturn=-1、
+  magicdam(a[1]) + mxuanyun(a[0]) + 不对称 pop（efightvalue 删 倒数第二）
+· 154 幽冥之触（931-938）：poison_damage0/poison_damage(q, a[0].to_f*fq*plmiss)*combo
+· 114/259 潜影/混沌潜影（看 switch158 / 229）；288 分则能成；298 无限精力
+· 118 飓风：enemy_skill 856-865（estatus118 填 dict、ecanspell/ecanattack=-1、
+  eskill=1）；eturn_damage2 1138-1158（ecanspell>=0 → 还原 & 清；else 伤害）
+· 310 法术反制（first_attack 2066-2073）；116 决斗（849-855 / 982-994 / 278-284）
+· 99 镜像（96098059:503-506）：ea=ma, ed=md
+· 顺手：enemy_property.mrecover 里 `_num(...)` 未定义（潜在 NameError）→ 改字面量
+· 第二轮（26 条）：
+  - 154 的主动技能段（5552905:354-385）→ 后置 afterevent[0] 累加
+  - 154 的对 A 段（5552905:1258-1285）→ normal_battle_eattack（×turns）
+  - 暗杀 115（113:1682-1706）与瘟疫之触 260（1707-1727）→ battle_init 先手回合
+  - （召唤态 eturn_summon 仍未实现，命中会 raise 96098059:1689）
+  → 全量 348 存档 6309 只：一致 6309 / 差异 0
+```
+
 ## 新发现：地图 177（归亡死域核心）的缺口
 
 > 来源：`motaSave289.rxdata` 的 17 只怪，core vs ruby **0/17 一致**
