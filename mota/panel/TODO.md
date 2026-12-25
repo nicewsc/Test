@@ -89,6 +89,47 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25 · 四）· 新档 364（地图 291）的 8 条差异清零
+
+- 364 存档出现（地图 291，20 只怪，8 条差异 3 个根因）→ 全跟到 0：
+  - **结阵作战 135**（96098059:980-1003）：`@estatus[135]` 展开后按
+    `b=非幻象怪数`；`a=estatus[135].split("-")`（"M" 前缀=负），
+    ehp/emaxhp *=1+a[0]*b/100，ea 1+a[1]，ed 1+a[2]，emakedamage 1+a[3]，
+    eskilldamage 1+a[4]，enomagic/enodamage/enopuredam *(1-a[5]/100)**b
+  - **126 电磁脉冲**：enemy_skill 912-914 push mdebuff；player_end_debuff
+    1000-1010（skilldmg += magicdam(i[3],a[1])；同召唤则减 sp：a[2]*mmagicdef[1]）；
+    mcleardebuff 没有 126 case → 把它加进「case 落空」的 pass 名单
+  - **127 超震声波**（915-919）：skilldmg += summon_injured(magicdam(q,a[0]))；
+    check_sumalive；mxuanyun(a[1])
+  - **390 魔法护盾**：battle_init 618-627（estatus[390][q]=[a0,a1] 塞进 ehudun，
+    var371==3 时 ×0.6）；emagicdam/emagicdam2/backlashdam 3 处
+    `dam=min(dam, emaxhp*sh[1]/100)`
+  - **134 神龙摆尾**：enemy_skill 920-930（mxuanyun(a0)+抗性穿透(39)后 enodamage*=val +
+    edebuff [a1+1, ..., val, true]）；enemy_end_debuff 3409-3411（enodamage/comp /= i[3]）
+  - **284 湖水里的绝对防壁**：行动列表 1567-1568（map==3 且非 mzmcheck 且 ecanspell==0 → mturn=-1）；
+    enemy_skill 1585-1595（ecrit=ecritvalue=0；抗性穿透 39 后 enodamage*=1-a0/100）
+- 验证：364 20/20；gold 172/0/2 + 342/342；unittest 117 OK；全量见下。
+
+## 今日已完成（2026-12-25 · 三）· 新存档 349-363 的 74 条差异清零
+
+- 新存档 349-363（173 只）：99 一致 / 74 差异（356→ 363 存档涨到 363）。
+  两类根因：
+  1) **116 决斗 两块放反了**（14 条，eid=329 皇家英雄骑士）：
+     `37263335:278-284` 是 mcleardebuff 的逐回合（ehp<=0 → i[0]=0；否则
+     ecanspell/mcanspell=1），`37263335:982-994` 是 player_end_debuff 的到期
+     （v1/v2 → ea*=1+a[1]%、oldecombo+=a[2]）。上轮把两块对调了 → core 每回合
+     给怪乘 1.25 ea → 伤害暴涨 → 走到 nowin。互换后 353-356 全绿。
+  2) **var226 天赋（60 条，存档 357 起开了天赋 [2,4,10,25,999]）**：
+     - battle_init `96098059:1095-1105`：无垢仙体(21) → mphysicaldef/mskilldef *= 1-0.02*v；
+       绝境挣扎(38) → mphysicaldef *= 1-0.04*v+0.04*v*actor.hp/maxhp
+     - `37263335:1345-1370` 第一回合：23 熔炎漩涡（削盾 + edebuff 527）、15 诅咒王冠
+     - **`_skill_name(k)[:12] == "冰海之川"` 的字节/字符差**：Ruby 1.8 是 `name[0,12]`
+       按字节切 → 4 个汉字；Python str[:12] 是 12 个字符 → 永不相等。
+       → 10 处中文字符串比较改成 `.startswith("...")`（魔王降临/冰海之川/川潮悲歌/
+         灵魂支配/真红血脉/冰海之潮）。
+       这是 hprecover(1040.5 vs 212.5) 差 828 的根因：冰海之川的 `n+=maxhp/a[2]` 没加。
+- 验证：357-359 各 22/22；gold 172/0/2 + 342/342；unittest 117 OK；全量 363 见下。
+
 ## 今日已完成（2026-12-25 · 二）· 彻底删 panel 运行时（用户：留下对 core 有用的就行）
 
 - 删 `helper/calc/`（38.1 MB 旧计算副本）；清用户环境变量 `DSH_CALC_ENGINE`

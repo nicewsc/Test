@@ -697,7 +697,7 @@ class GameActor:
                         n += ruby_to_i(j[2:])
         if not self._tuihua():  # 魔王降临
             for idx, k in enumerate(self.skills):
-                if self._skill_name(k)[:12] == "魔王降临":
+                if self._skill_name(k).startswith("魔王降临"):
                     a = str(self._var_elem(180, idx)).split("-")
                     n += ruby_to_i(a[0])
         if 164 in self.equip_id:  # 紫罗兰战刃（shield 是 Float → 真除法）
@@ -796,7 +796,7 @@ class GameActor:
         if not self._switch(69) and not self._tuihua():  # 冰川2
             if self._var(284) == 254:
                 for idx, k in enumerate(self.skills):
-                    if self._skill_name(k)[:12] == "冰海之川":
+                    if self._skill_name(k).startswith("冰海之川"):
                         a = str(self._var_elem(180, idx)).split("-")
                         n += _rdiv(self._calc_maxhp(), ruby_to_i(a[2]))
                         if self._var(226) != 0:  # 暗影之境-川
@@ -804,7 +804,7 @@ class GameActor:
                                 n += self._calc_magicpower() * (0.15 + 0.25 * _num(self._v226(32)))
             if self._var(284) in (328, 331):
                 for idx, k in enumerate(self.skills):
-                    if self._skill_name(k)[:12] == "川潮悲歌":
+                    if self._skill_name(k).startswith("川潮悲歌"):
                         n += _rdiv(self._calc_maxhp(), 5000)
         if 181 in self.equip_id and self.level >= 36:  # 恐鳌之心
             n += 1980000
@@ -935,7 +935,7 @@ class GameActor:
             n += _num(self._var(298))
         if self._var(199) in (5, 6):  # 灵魂支配
             for idx, k in enumerate(self.skills):
-                if self._skill_name(k)[:12] == "灵魂支配":
+                if self._skill_name(k).startswith("灵魂支配"):
                     a = str(self._var_elem(180, idx)).split("-")
                     if not self._tuihua():
                         n += _num(self._var(197)) * ruby_to_i(a[1])
@@ -1025,7 +1025,7 @@ class GameActor:
         if not (self._switch(206) and not self._tuihua()):
             return False
         for k in self.skills:
-            if self._skill_name(k)[:12] == "真红血脉":
+            if self._skill_name(k).startswith("真红血脉"):
                 return True
         return False
 
@@ -1191,7 +1191,7 @@ class GameActor:
                         n += pride * ruby_to_i(j[2:])
         if self._var(199) in (5, 6):  # 灵魂支配
             for idx, k in enumerate(self.skills):
-                if self._skill_name(k)[:12] == "灵魂支配":
+                if self._skill_name(k).startswith("灵魂支配"):
                     a = str(self._var_elem(180, idx)).split("-")
                     if not self._tuihua():
                         n += _num(self._var(197)) * ruby_to_i(a[2])
@@ -1617,7 +1617,7 @@ class GameActor:
                         n += ruby_to_f(j[2:]) / 100
         if self._var(199) == 6:  # 灵魂支配
             for idx, k in enumerate(self.skills):
-                if self._skill_name(k)[:12] == "灵魂支配":
+                if self._skill_name(k).startswith("灵魂支配"):
                     a = str(self._var_elem(180, idx)).split("-")
                     if not self._tuihua():
                         n += _num(self._var(197)) * ruby_to_f(a[3]) / 10000
@@ -1640,7 +1640,7 @@ class GameActor:
         if not self._tuihua() and self._switch(161) and self._switch(120):  # 冰潮2
             if self._var(284) in (253, 254):
                 for idx, k in enumerate(self.skills):
-                    if self._skill_name(k)[:12] == "冰海之潮":
+                    if self._skill_name(k).startswith("冰海之潮"):
                         a = str(self._var_elem(180, idx)).split("-")
                         if self._var(284) == 253:
                             n += ruby_to_i(a[1]) * 0.02
@@ -1681,7 +1681,7 @@ class GameActor:
         if not self._switch(69) and not self._tuihua():  # 川潮悲歌
             if self._var(284) in (328, 331):
                 for idx, k in enumerate(self.skills):
-                    if self._skill_name(k)[:12] == "川潮悲歌":
+                    if self._skill_name(k).startswith("川潮悲歌"):
                         a = str(self._var_elem(180, idx)).split("-")
                         n *= 1 + ruby_to_i(a[1]) * 0.01
         n *= self._state_rate("int_rate")
@@ -1728,7 +1728,7 @@ class GameActor:
         if not self._switch(69) and not self._tuihua():  # 川潮悲歌
             if self._var(284) in (328, 331):
                 for idx, k in enumerate(self.skills):
-                    if self._skill_name(k)[:12] == "川潮悲歌":
+                    if self._skill_name(k).startswith("川潮悲歌"):
                         a = str(self._var_elem(180, idx)).split("-")
                         n += ruby_to_i(a[1]) * 0.01
         return n
