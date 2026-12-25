@@ -1,6 +1,7 @@
 # 永不复苏 2.0 战斗助手 · 部署与维护手册
 
-> 更新：2026-11-21
+> 更新：2026-11-21（2026-12-25 加注：Ruby CALC / 第二个 Game.exe 那条路已删，
+> 计算服务是纯 Python 的 `mota.core.calc_service`；下文涉及「计算副本」的内容为历史记录。）
 > 用途：记录当前可用架构、部署步骤、验证方法与排障流程。
 
 ---
@@ -63,7 +64,6 @@
 | `gear_calc.py` | 装备/技能枚举与合并，写 `dsh_gear.txt`、`out/gear_history.json` |
 | `gear_watch.py` | 监听状态变化（含血量比例分档），防抖 0.5 秒后触发 |
 | `calc_server.py` | 常驻计算实例管理：启动、隐藏窗口、心跳看门狗、重启 |
-| `calc_pool.py` | 多实例并行（实验性，默认未使用） |
 | `deploy.py` | 新版本一键部署（注入 + 重建实例 + 安装 CALC） |
 | `gen_skill_types.py` | 由 `out/database.json` 生成 `out/skill_types.json` |
 | `macro.py` / `plan.py` / `rules.py` | 地图读取、通行判定、公式兜底 |

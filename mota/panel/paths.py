@@ -47,23 +47,6 @@ def io_dir():
     return os.path.join(game_dir(), 'helper', 'io')
 
 
-def calc_dir():
-    env = os.environ.get('DSH_CALC_DIR')
-    if env:
-        return env
-    c = _cfg()
-    if c.get('calc_dir'):
-        return str(c['calc_dir'])
-    return os.path.join(game_dir(), 'helper', 'calc')
-
-
-def calc_exe():
-    env = os.environ.get('DSH_CALC_EXE')
-    if env:
-        return env
-    return os.path.join(calc_dir(), 'Game.exe')
-
-
 def python_exe():
     return os.environ.get('DSH_PY') or sys.executable
 

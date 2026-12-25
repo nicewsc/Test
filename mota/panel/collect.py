@@ -92,7 +92,6 @@ def main():
                 os.remove(gear_calc.RESP)
             with open(gear_calc.REQ, 'w', encoding='ascii') as f:
                 f.write('SEQ %d\n' % time.time_ns() + '\n'.join(lines))
-            calc_server.resume()
             calc_server.ensure()
             t0 = time.time()
             while time.time() - t0 < 30:

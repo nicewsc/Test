@@ -13,7 +13,6 @@ import live  # noqa: E402
 
 GAME = live.GAME
 IO = os.environ.get('DSH_IO_DIR') or r'C:\Users\wsc\Desktop\MagicTower\helper\io'
-CALC = os.environ.get('DSH_CALC_EXE') or r'C:\Users\wsc\Desktop\MagicTower\helper\calc\Game.exe'
 REQ = os.path.join(IO, 'calc_req.txt')
 RESP = os.path.join(IO, 'calc_resp.txt')
 LOG = os.path.join(IO, 'calc_log.txt')

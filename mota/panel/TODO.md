@@ -89,6 +89,26 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25）· panel 侧交接 + 清理
+
+- 接手 panel 侧（以后 core 会话也管 panel）。
+- **退役 Ruby CALC 路（第二个 Game.exe）**：`calc_server.py` 重写为 core-only
+  （启动 `python -m mota.core.calc_service`），删 `_transparent / _hide_windows /
+  suspend / resume / _trim_log / _calc_engine / CALC_EXE` 等 ~250 行；
+  `gear_watch` 去掉 suspend、`collect` 去掉 resume；`deploy.py` 删 `build_calc`；
+  `setup_device.py` 不再建 helper/calc；`paths.py` 删 calc_dir/calc_exe；
+  `gear_calc.py` 删 CALC 常量；`health/overlay/backup` 相关行清掉。
+- `smoke.py` 的注入产物校验改纯 Python（`mota.core.adapters.rxdata.read_rxdata`），
+  `compat_check.load_scripts` 也改用它（原来依赖本机没有的 rubymarshal 会报 NoneType）。
+- 删一次性诊断脚本 8 个：monitor_events / monitor_fast / monitor_console /
+  monitor_foreground / monitor_windows / monitor_calc_window / test_desktop / probe_eids
+  + 6 个 window_watch 日志。
+- 删 0 引用的旧公式数据 6 个（out/formula_items.json、formula_by_eid.json、
+  item_weights.json、formula.json、dmg_calibration.json、eval_req.log）。
+- 验证：smoke --quick 全过；compat_check OK；新 calc_server 临时 IO 起 core 服务
+  0.8s healthy；gold 172/0/2 + 342/342、unittest 117 OK。
+- 待定：游戏目录 `helper/calc` 40MB 的旧计算副本可删（代码已无引用，这次没动）。
+
 ## 今日已完成（2026-12-23）
 
 > 上一轮扫图剩 95 条差异（12 个存档）；本轮修了 6 个根因，**95 → 0** 全绿！

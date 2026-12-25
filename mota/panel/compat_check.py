@@ -38,11 +38,11 @@ def warn(cond, msg, warns):
 
 
 def load_scripts(path):
-    sys.path.insert(0, ARC)
-    import inject_state5 as m
+    """用 mota.core 的 marshal 读取器读 Scripts.rxdata（不再依赖 rubymarshal）。"""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
     try:
-        _, obj = m.load_raw(path)
-        return obj
+        from mota.core.adapters.rxdata import read_rxdata
+        return read_rxdata(path)
     except Exception as exc:
         return exc
 
@@ -68,18 +68,6 @@ def main():
         check(STATE_ID in ids, 'contains state exporter id %d' % STATE_ID, warns, fails)
         check(CALC_ID not in ids, 'player copy has no CALC script', warns, fails)
         print('  info  scripts:', len(obj))
-
-    print('\n== calculator copy ==')
-    calc = os.path.join(game, 'helper', 'calc', 'Data', 'Scripts.rxdata')
-    if os.path.exists(calc):
-        cobj = load_scripts(calc)
-        if isinstance(cobj, Exception):
-            warn(False, 'read calc scripts: %s' % cobj, warns)
-        else:
-            ids = [e[0] for e in cobj]
-            warn(CALC_ID in ids, 'contains CALC script', warns)
-    else:
-        warn(False, 'calculator copy missing', warns)
 
     print('\n== exported state ==')
     state_path = os.path.join(game, 'dsh_state.json')

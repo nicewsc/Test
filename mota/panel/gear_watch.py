@@ -132,13 +132,6 @@ def main():
                                 gear_calc._emit_current(st, _ev, _cur, _sl)
                 except Exception:
                     pass
-                if time.time() - last_run > 30 and not os.path.exists(
-                        os.path.join(live.IO, 'calc.lock')):
-                    try:
-                        import calc_server
-                        calc_server.suspend()
-                    except Exception:
-                        pass
                 if time.time() - last_run > 120:
                     last_sig = None
                 # 没怪是合法空结果，不记 last_sig（来怪后签名一变还要算），只短冷却

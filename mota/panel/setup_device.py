@@ -1,13 +1,15 @@
-"""新设备一键部署：写配置 → 注入 → 重建计算实例 → 生成启动脚本。
+"""新设备一键部署：写配置 → 注入 → 生成启动脚本。
 
 用法（在新设备上，Python 3 已安装、游戏已拷好）：
     python setup_device.py "D:\\Games\\MagicTower"
 
 它做的事：
-    1. 在 panel/config.json 写入游戏/IO/计算目录
+    1. 在 panel/config.json 写入游戏/IO 目录
     2. 把状态导出脚本注入 <游戏>/Data/Scripts.rxdata
-    3. 重建 <游戏>/helper/calc（含 CALC 脚本的第二个游戏实例）
-    4. 生成 <游戏>/启动面板.bat（设置环境变量并后台启动 helper_host）
+    3. 生成 <游戏>/启动面板.bat（设置环境变量并后台启动 helper_host）
+
+（「重建计算实例（第二个 Game.exe）」这一步 2026-12-25 删；
+ 计算是纯 Python 的 mota.core.calc_service）
 """
 
 import json
@@ -92,13 +94,11 @@ def main():
         return 1
 
     io_dir = os.path.join(game, 'helper', 'io')
-    calc_dir = os.path.join(game, 'helper', 'calc')
     os.makedirs(io_dir, exist_ok=True)
 
     new_cfg = {
         'game_dir': game,
         'io_dir': io_dir,
-        'calc_dir': calc_dir,
         'data_dir': io_dir,
     }
     cfg_path = os.path.join(HERE, 'config.json')
@@ -122,25 +122,19 @@ def main():
 
     os.environ['DSH_GAME_DIR'] = game
     os.environ['DSH_IO_DIR'] = io_dir
-    os.environ['DSH_CALC_DIR'] = calc_dir
-    os.environ['DSH_CALC_EXE'] = os.path.join(calc_dir, 'Game.exe')
     sys.path.insert(0, HERE)
     import deploy
-    deploy.CALC_DIR = calc_dir
     deploy.IO_DIR = io_dir
 
     print('注入脚本…')
     deploy.inject(game)
-    print('重建计算实例…')
-    deploy.build_calc(game)
 
     pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
     if not os.path.exists(pyw):
         pyw = sys.executable
     bat = os.path.join(game, '启动面板.bat')
     lines = ['@echo off\r\n']
-    for name, val in (('DSH_GAME_DIR', game), ('DSH_IO_DIR', io_dir),
-                      ('DSH_CALC_DIR', calc_dir)):
+    for name, val in (('DSH_GAME_DIR', game), ('DSH_IO_DIR', io_dir)):
         # set "VAR=值" 的引号形式能挡住 & 等特殊字符；% 仍会被 cmd 展开，先写成 %%
         lines.append('set "%s=%s"\r\n' % (name, val.replace('%', '%%')))
     lines.append('cd /d "%s"\r\n' % HERE.replace('%', '%%'))

@@ -1,12 +1,11 @@
-"""改动后的一键冒烟检查：源码 → 注入产物 → 计算副本 → 实跑一轮。
+"""改动后的一键冒烟检查：源码 → 注入产物 → 计算服务 → 实跑一轮。
 
-用法（必须用带 numpy 的运行时 Python，即 DSH 运行时那个）：
+用法：
     python smoke.py            # 全套
     python smoke.py --quick    # 只查源码 BOM 与产物，不启动计算、不刷新
 
 退出码 0 = 全过；1 = 有 FAIL。
-背景：2026-12-07 出过一次「ruby -c 语法通过，但 calc_server2.rb.txt 带 BOM，
-计算副本一启动就退出」的事故 —— 光编译检查拦不住，必须真的启动并跑一轮。
+（2026-12-25 起计算服务是纯 Python 的 mota.core.calc_service，不再有「计算副本」。）
 """
 
 import os
@@ -47,7 +46,6 @@ def find_ruby():
 def check_bom():
     print('== 1. 源码 BOM ==')
     files = [
-        os.path.join(HERE, '..', '_archive', 'calc_server2.rb.txt'),
         os.path.join(HERE, '..', '_archive', 'inject_state5.py'),
         os.path.join(HERE, 'gear_calc.py'),
         os.path.join(HERE, 'live.py'),
@@ -69,26 +67,6 @@ def check_bom():
             ok(name)
 
 
-RUBY_VERIFY = r'''
-require 'zlib'
-g = Marshal.load(File.binread(ARGV[0]))
-c = Marshal.load(File.binread(ARGV[1]))
-gid = g.map { |e| e.is_a?(Array) ? e[0] : nil }
-cid = c.map { |e| e.is_a?(Array) ? e[0] : nil }
-ge = g.find { |e| e.is_a?(Array) && e[0] == 99990001 }
-ce = c.find { |e| e.is_a?(Array) && e[0] == 99990002 }
-puts "game_entries=#{g.size}"
-puts "calc_entries=#{c.size}"
-puts "game_has_state=#{ge != nil}"
-puts "calc_has_calc=#{ce != nil}"
-puts "calc_has_state=#{cid.include?(99990001)}"
-if ce
-  s = Zlib::Inflate.inflate(ce[2])
-  puts "calc_bom=#{s[0, 3] == "\xEF\xBB\xBF".b}"
-end
-'''
-
-
 def check_build():
     print('== 2. 注入产物 ==')
     try:
@@ -98,52 +76,26 @@ def check_build():
         warn('拿不到游戏目录（%s），跳过产物检查' % exc)
         return
     gs = os.path.join(game, 'Data', 'Scripts.rxdata')
-    cs = os.path.join(game, 'helper', 'calc', 'Data', 'Scripts.rxdata')
-    for p in (gs, cs):
-        if not os.path.exists(p):
-            bad('缺少 ' + p)
-            return
-    ruby = find_ruby()
-    script = os.path.join(HERE, '..', '_backup', 'smoke_verify.rb')
+    if not os.path.exists(gs):
+        bad('缺少 ' + gs)
+        return
     try:
-        os.makedirs(os.path.dirname(script), exist_ok=True)
-        with open(script, 'w', encoding='utf-8') as f:
-            f.write(RUBY_VERIFY)
-        out = subprocess.run([ruby, script, gs, cs],
-                             capture_output=True, text=True, timeout=60)
+        sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+        from mota.core.adapters.rxdata import read_rxdata
+        data = read_rxdata(gs)
+        ids = [str(e[0]) for e in data if e and e[0]]
     except Exception as exc:
-        warn('ruby 校验跑不起来（%s），跳过' % exc)
+        warn('读取 Scripts.rxdata 失败（%s），跳过产物检查' % exc)
         return
-    if out.returncode != 0:
-        warn('ruby 校验失败：' + (out.stderr or '').strip()[:120])
-        return
-    info = {}
-    for line in out.stdout.splitlines():
-        if '=' in line:
-            k, v = line.split('=', 1)
-            info[k.strip()] = v.strip()
-    for k in ('game_has_state', 'calc_has_calc', 'calc_bom'):
-        if k not in info:
-            warn('产物校验缺少字段 ' + k)
-    if info.get('game_has_state') != 'true':
-        bad('游戏脚本里没有状态导出（99990001）')
-    else:
+    if '99990001' in ids:
         ok('游戏脚本含状态导出')
-    if info.get('calc_has_calc') != 'true':
-        bad('计算副本里没有 CALC（99990002）')
     else:
-        ok('计算副本含 CALC')
-    if info.get('calc_has_state') == 'true':
-        bad('计算副本里还残留状态导出（应该被剔除）')
-    if info.get('calc_bom') == 'true':
-        bad('计算副本的 CALC 源码带 BOM')
-    else:
-        ok('计算副本 CALC 无 BOM')
-    ok('条目数 game=%s calc=%s' % (info.get('game_entries'), info.get('calc_entries')))
+        bad('游戏脚本里没有状态导出（99990001）')
+    ok('条目数 game=%d' % len(ids))
 
 
 def check_calc():
-    print('== 3. 计算副本 ==')
+    print('== 3. 计算服务（mota.core.calc_service） ==')
     try:
         import calc_server
     except Exception as exc:
@@ -156,7 +108,7 @@ def check_calc():
     try:
         pid = calc_server.start()
     except Exception as exc:
-        bad('启动计算副本失败：%s' % exc)
+        bad('启动计算服务失败：%s' % exc)
         return None
     beat = os.path.join(calc_server.IO, 'calc_heartbeat.txt')
     t0 = time.time()
@@ -178,7 +130,7 @@ def check_calc():
     if alive:
         ok('pid=%s 心跳正常' % pid)
         return calc_server
-    bad('计算副本没有起来（心跳缺失或进程已退出）—— 先看 calc_log.txt 末尾')
+    bad('计算服务没有起来（心跳缺失或进程已退出）—— 先看 core_calc_log.txt 末尾')
     return None
 
 

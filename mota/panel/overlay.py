@@ -67,15 +67,13 @@ def _should_show():
     """只有「面板自己」或「主游戏窗口」在前台时才显示。
 
     用户在别的桌面/别的程序里工作时，置顶面板不该挡路。
-    计算副本（helper\\calc\\Game.exe）不算，避免它把面板叫出来。
+    （计算服务已改成纯 Python，不再有第二个 Game.exe。）
     """
     pid = _fg_pid()
     if pid == os.getpid():
         return True
     path = _image_path(pid).lower()
-    if not path.endswith('game.exe'):
-        return False
-    return 'helper\\calc' not in path and 'helper/calc' not in path
+    return path.endswith('game.exe')
 
 COLORS = {
     'H': '#7fd4ff',

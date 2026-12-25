@@ -1,5 +1,31 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-25 · panel 侧交接 + 清理
+
+- 接手 panel 侧（核心会话）。
+- **删掉 Ruby CALC 那条路**（「第二个 Game.exe」）：
+  - `calc_server.py` 重写为 core-only（`subprocess [python, -m, mota.core.calc_service]`），
+    删掉 `_rgss_windows / _park_behind / _transparent / _hide_windows / _kill_stray /
+    _toolwindow_hide / _nt / suspend / resume / _trim_log / _calc_engine / CALC_EXE`
+  - `gear_watch.py` 不再调 `calc_server.suspend()`；`collect.py` 不再 `resume()`
+  - `deploy.py` 去掉 `build_calc` / `CALC_DIR` / `link_or_copy`；`setup_device.py` 不再建
+    `helper/calc`、不再设 DSH_CALC_DIR/EXE；`paths.py` 删 `calc_dir()/calc_exe()`
+  - `gear_calc.py` 删未用的 `CALC` 常量；`health.py` 不再显示 suspended；`overlay.py`
+    的 helper\calc 过滤去掉；`backup.py` 的 INCLUDE_FILES 只留 inject_state5.py
+  - `smoke.py`：去掉 calc_server2.rb.txt 的 BOM 检查与「计算副本」校验 →
+    改用 `mota.core.adapters.rxdata.read_rxdata` 纯 Python 验注入产物；
+    `compat_check.py` 删 calculator copy 段，`load_scripts` 改 read_rxdata
+    （原来走 inject_state5.load_raw → 依赖 rubymarshal，本机没装会 NoneType 报错）
+  - 备注：游戏目录里的 `helper/calc`（40MB 副本）代码已无人引用，可删（这次没动游戏目录）
+- **删掉的一次性诊断脚本**：monitor_events / monitor_fast / monitor_console /
+  monitor_foreground / monitor_windows / monitor_calc_window / test_desktop / probe_eids
+  （以及对应 window_watch.log 等 6 个日志）
+- **删掉 0 引用的旧公式数据**（out/）：formula_items.json / formula_by_eid.json /
+  item_weights.json / formula.json / dmg_calibration.json / eval_req.log
+- 验证：smoke --quick 全过；compat_check OK；新 calc_server 在临时 IO 下能起
+  core 服务（0.8s 内 healthy、心跳正常）；gold / unittest 163 等 core 测试未受影响
+
+
 > 这个文件只记**面板 / 注入 / 游戏数据**这条线的事。
 > `mota/panel/TODO.md` 已交给「战斗核心抽离」会话统一维护，这边不再改它。
 

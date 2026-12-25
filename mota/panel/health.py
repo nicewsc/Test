@@ -102,7 +102,6 @@ def main():
         import calc_server
         print('pid      :', calc_server.pid())
         print('beat_age : %.1fs' % calc_server.beat_age())
-        print('suspended:', os.path.exists(os.path.join(IO, 'calc_suspended.flag')))
         print('healthy  :', calc_server.healthy())
         if not calc_server.healthy() and os.path.exists(os.path.join(HERE, 'out', 'near.json')):
             issues.append('calculator unhealthy')

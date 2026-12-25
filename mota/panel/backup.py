@@ -12,8 +12,6 @@ KEEP = 10
 INCLUDE_DIRS = ['panel']
 INCLUDE_FILES = [
     os.path.join('_archive', 'inject_state5.py'),
-    os.path.join('_archive', 'calc_server2.rb.txt'),
-    os.path.join('_archive', 'install_calc_server2.py'),
 ]
 
 
