@@ -521,6 +521,11 @@ class GameActor:
 
     # ------------------------------------------------------------- power1/2/3
 
+    def _effect_alpha(self):
+        """`$game_map.effect_surface.alpha`：存档 Game_Map 的 effect_surface.a（378=0 白天 / 379=105 夜）。"""
+        a = getattr(self.state, "effect_alpha", None)
+        return 0 if a is None else _num(a)
+
     def _power_common_head(self, var_index: int, field: str, dim: int) -> float:
         """power1/2/3 的公共段（★主角面板属性.rb:161-213 / 253-298 / 339-384）。
 
@@ -914,7 +919,7 @@ class GameActor:
             if self._v226(26) is not None:
                 n += baseatk * _num(self._v226(26)) * 0.01
         if 198 in self.equip_id:  # 银月之晶
-            if ASSUME_EFFECT_SURFACE_ALPHA > 50 or ASSUME_YMJL is not None:
+            if self._effect_alpha() > 50 or ASSUME_YMJL is not None:
                 n += 0.4 * baseatk
         if (137 in self.equip_id or 115 in self.equip_id) and self.check_buff(48):
             n += 0.125 * baseatk * self.get_buff_time(48)
@@ -1088,7 +1093,7 @@ class GameActor:
             if self._v226(26) is not None:
                 n += basedex * _num(self._v226(26)) * 0.01
         if 198 in self.equip_id:  # 银月之晶
-            if ASSUME_EFFECT_SURFACE_ALPHA > 50 or ASSUME_YMJL is not None:
+            if self._effect_alpha() > 50 or ASSUME_YMJL is not None:
                 n += 0.4 * basedex
         if 29 in self.equip_id:  # 机械之心
             n += (0.25 * self.sp / self._calc_maxsp()) * basedex

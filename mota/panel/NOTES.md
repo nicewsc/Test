@@ -1,5 +1,24 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-25 · 七：effect_surface.alpha（白天/黑夜）+ 143
+
+- save_reader.effect_alpha + State.effect_alpha；battle_ref 搬 saved_map.@effect_surface.@a（alpha 方法返回 nil，读 @a）
+- game_actor._effect_alpha()：198 银月之晶；enemy 86 暗夜猎影 night_time
+- 86 分支漏 estatus[86]=a[3]；mturn=0 if nil（不是无条件）→ 1678 if mturn<0 的循环
+- 143 致命链接 enemy_skill + ecleardebuff
+- 387 档 111 只 / 全量见 TODO
+
+
+## 2026-12-25 · 六：新档 367-381
+
+- 72→0：var232 1293-1317、1110-1116、142 毒素烙印、270/147/195/145/285/140/141/146/148/267/139/289、
+  147/145/285/148/146/140 逐回合/到期、影刃破隐（476-497 / 685-708）、对A法球 141/217
+- **player_hidden**：存档 Game_Player @opacity 125（371）→ 之前硬编码 False → 差异。
+  加了 save_reader.player_opacity → State.player_opacity → enemy_property player_hidden。
+- 妖精之泉 switch166：hprecover+2000（14:492）、emaxhp/ehp*1.2（113:1801）、夜间删事件（110:604）
+- 367-381 203/203 全绿
+
+
 ## 2026-12-25 · 五：新档 366 / live 295（164 紫罗兰战刃）
 
 - `_calc_armorbreak` 的 `return int(n)` 截断 Float（armorbreak 30 vs 30.6667）→ 改 `return n`

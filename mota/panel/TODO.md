@@ -89,6 +89,53 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25 · 七）· 妖精之泉白天/黑夜（effect_surface.alpha）+ 387 档 143
+
+- **effect_surface.alpha（$game_map.effect_surface.alpha）**：之前 core 全局假设 0（「快照里没有灯光」），
+  battle_ref.rb 也把 Game_Map#effect_surface 硬编码 alpha=0。
+  存档 Game_Map 其实带 @effect_surface（Light_Surface，@a）：378 白天 a=0 / 379 黑夜 a=105。
+  - 读：save_reader step_map → `effect_alpha`；State.effect_alpha；battle_ref.load_save 把
+    saved_map.@effect_surface.@a 拷到 $game_map.effect_surface.alpha
+    （注意这个 Light_Surface 的 `alpha` 方法返回 nil，得直接读 @a）。
+  - 用：GameActor._effect_alpha()：198 银月之晶的 `alpha>50 || $ymjl` 分支；
+    enemy_property `night_time = alpha>50 or has_ymjl`：86 暗夜猎影。
+  - 另修：86 分支漏 `@estatus[86]=a[3].to_i`（69 伤残恐惧 4019/5646 会用到）；
+    以及 **`@mturn=0 if @mturn==nil`**（96098059:1004）——core 原来无条件 `self.mturn=0`，
+    把 86 设的 -1 覆盖掉 → 1678 `if @mturn<0` 的固定回血/回蓝/暗杀全没走（287/288/379 的 6 条差异）。
+  - 夜晚存档 36 个（alpha>50）复扫 509 只全绿。
+- **143 致命链接**（新档 386 eid 396）：enemy_skill：edebuff[rtarget]+= [a0+1, efight, [alldamage, ehp[rtarget]], a1/100]，
+  estatus[143]=ehp[rtarget]（115:280 早已有）；ecleardebuff：eholydam0(min(max((i2[1]-est143)*i3,0), mmaxhp*0.5))，
+  ebkb==0 时 ehp -= min(max((alldamage-i2[0])*enopuredam*i3,0), emaxhp*0.5)，i2 更新。
+- 验证：382-387 111 只（383 之前 110/1 → 143 后 13/13）；全量 387 见下。
+
+## 今日已完成（2026-12-25 · 六）· 新档 367-381（203 只，72 → 0）
+
+- 367-381 首扫：72 条差异 / 8 档 → 一路补到 0。修的根因：
+  - **var232 块 96098059:1293-1317**：4 恢复神符（edamage-=maxhp/10：**setter** → `_set_edamage`）、
+    18 玉璋崩陨（estatus292=mofang；mofang+=j[2]*1.5*maxhp/50；mdebuff 292/516）、
+    33 幻象神符（mdebuff538 + summon0）、16 结晶（mhprerate-=0.1*min(j[2],10)）
+  - **1110-1116**：`actor.check_buff(7)` → 155/193 mskilldef*=0.75，145 → *0.8
+  - **142 毒素烙印**（`_toxin_brand`）：afterevent[8] 累加 / 新建（var226[21]==5 与 switch212 的 -1/×2 变体）
+    —— 48 与 274 两处调用
+  - **主动技能**：270 属性反转（afterevent 18）、147 寄生种子、195 虚弱之诏（afterevent 15）、
+    145 强力击、285 疯狂生长、140 狂战怒吼、141 吸魂巫术、146 风行、148 活体护甲、267 水色吐息
+  - **139 反击螺旋**；**289 结晶**（enemy_gain_pass + implemented_passives）
+  - **到期/逐回合**：mdebuff 147 寄生种子（118:309-354 整段）、
+    ecleardebuff 145/285/148、enemy_end_debuff 140/146/148/285、player_end_debuff 140、
+    mcleardebuff 140/126 进「case 落空」pass 名单
+  - **141 吸魂**：enemy_skill 386-406、after_battle 1203-1216、对A法球 1286-1290；对A法球 217 怒意狂击一起补
+  - **影刃破隐** 5552905:476-497 与 对A 685-708（condition 加 mequip 128/136；estatus666 门）
+  - **$game_player.opacity**：原来 core 硬编码 `player_hidden=False`。
+    存档里 Game_Player 的 @opacity 是有的（371=125 ≤200 → 隐身 → 突进/技能走 `next` 分支；
+    `$game_player.opacity<=200` 的隐藏判定）。→ save_reader 回传 `player_opacity`、State 存
+    `player_opacity`、enemy_property `player_hidden = opacity is not None and <=200`。
+    （opacity=125 时 371 的 eid386 差异 1157717 vs -137743 才归位。）
+  - **setter vs ivar**：`self.edamage-=…` 走 setter（`_set_edamage`），`@edamage-=…` 是直接减——
+    恢复神符 / 影刃 694 行两处按 setter 修。
+- 妖精之泉（switch 166）已确认：14:492 hprecover +2000；113:1801 全体 emaxhp/ehp ×1.2；
+  110:604 夜间删事件 394/419。378(开关关) 与 379(开关开, 夜) 同在 map318，都过。
+- 验证：367-381 203/203；gold 172/0/2 + 342/342；unittest 117 OK；全量 381 见下。
+
 ## 今日已完成（2026-12-25 · 五）· 新档 366 / live 295（紫罗兰战刃 164）
 
 - 存档 365（地图 291）0 差异；**366（地图 295，19 只）13 条差异**，且只在带 164

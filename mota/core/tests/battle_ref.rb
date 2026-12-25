@@ -536,6 +536,15 @@ module BattleRef
     $game_map = Game_Map.new
     begin
       $game_map.setup(map_id)
+      begin
+        sm_es = saved_map.instance_variable_get(:@effect_surface)
+        if sm_es
+          sm_alpha = sm_es.instance_variable_get(:@a)
+          $game_map.effect_surface.alpha = sm_alpha if sm_alpha
+        end
+      rescue StandardError => e
+        note_err('EFFECTALPHA', e)
+      end
       log("SAVE map=#{map_id} ev=#{$game_map.events.nil? ? 'nil' : $game_map.events.size}")
       echo_count_debug
     rescue StandardError => e

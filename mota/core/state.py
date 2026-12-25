@@ -134,6 +134,8 @@ class State:
         self.enemy_skills: list[list[int]] = []
         self.overrides_applied: bool = False
         self.overrides_dynamic: list = []
+        self.player_opacity: Any = None
+        self.effect_alpha: Any = None
 
     # ------------------------------------------------------------------ 构造
 
@@ -185,6 +187,8 @@ class State:
         st.variables = info.get("variables")
         st.switches = info.get("switches")
         st.self_switches = info.get("self_switches")
+        st.player_opacity = info.get("player_opacity")
+        st.effect_alpha = info.get("effect_alpha")
         # 存档里没有 Game_Actors 对象时会退化成 dict，下面的 actor() 两种都认
         st.actors = info.get("_raw_actors")
         st.party = info.get("_raw_party")

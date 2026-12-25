@@ -225,6 +225,11 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
         game_map = _find_object(sections, "Game_Map")
         if game_map is not None:
             result["map_id"] = _attr(game_map, "map_id")
+            es = _attr(game_map, "effect_surface")
+            if es is not None:
+                a = _attr(es, "a")
+                if a is not None:
+                    result["effect_alpha"] = a
 
     def step_player() -> None:
         player = _find_object(sections, "Game_Player")
@@ -236,6 +241,9 @@ def _extract_fields(sections: list[Any], result: dict[str, Any]) -> None:
                 y = _attr(player, "real_y")
             if x is not None or y is not None:
                 result["player_pos"] = [x, y]
+            opacity = _attr(player, "opacity")
+            if opacity is not None:
+                result["player_opacity"] = opacity
 
     def step_party() -> None:
         nonlocal party
