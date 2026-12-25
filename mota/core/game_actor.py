@@ -754,7 +754,7 @@ class GameActor:
         if self._switch(183):  # 星界
             n = min(n, 66)
         n = min(max(n, 0), 99999999)
-        return int(n)
+        return n
 
     # ------------------------------------------------------------- 回血速度
 

@@ -89,6 +89,22 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25 · 五）· 新档 366 / live 295（紫罗兰战刃 164）
+
+- 存档 365（地图 291）0 差异；**366（地图 295，19 只）13 条差异**，且只在带 164
+  紫罗兰战刃的配装下（随机配装全 ok）。
+  - 根因：`GameActor._calc_armorbreak` 最后 `return int(n)` 把 Float 截断。
+    164 走 `n += min(shield/6, 30)`（shield 76.0 → 12.666）→ ruby armorbreak=30.6667，
+    core=30 → 后续 eshield（40.5 → 0.5435 vs 0.5556）跟着差 → ±1 到 3 千的差异。
+    ruby：`n=[[n,0].max,99999999].min; return n`（不取整）→ core 改成 `return n`。
+    → 366 19/19、live 295 38/38 全绿；gold/unittest 不变。
+- 另外（已提交 5cce0e9）：world 快照的 `state.self_switches` 是 RubyHash（key 是
+  `_UnhashableKey(.value)`），而存档里是 list of [key, bool]。
+  `_page_conditions_met` 的 `for k,v in self_switches` 在 world 下抛
+  `TypeError: cannot unpack non-iterable _UnhashableKey object`（eid 360 / evid 45，
+  echo_strike_count → _event_character_name → _page_conditions_met）。
+  → hasattr(items) 分流 + getattr(k,'value',k)。
+
 ## 今日已完成（2026-12-25 · 四）· 新档 364（地图 291）的 8 条差异清零
 
 - 364 存档出现（地图 291，20 只怪，8 条差异 3 个根因）→ 全跟到 0：

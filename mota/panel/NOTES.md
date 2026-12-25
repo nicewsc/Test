@@ -1,5 +1,12 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-25 · 五：新档 366 / live 295（164 紫罗兰战刃）
+
+- `_calc_armorbreak` 的 `return int(n)` 截断 Float（armorbreak 30 vs 30.6667）→ 改 `return n`
+- world 快照 self_switches 是 RubyHash（类同 5cce0e9）→ 归到 _page_conditions_met 的兼容
+- 366 19/19、live 295 38/38 全绿
+
+
 ## 2026-12-25 · 四：新档 364（地图 291）
 
 - 结阵作战 135 / 126 电磁脉冲 / 127 超震声波 / 390 魔法护盾 / 134 神龙摆尾 / 284 绝对防壁
