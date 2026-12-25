@@ -89,6 +89,15 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25 · 八）· 新档 388-400（232 只，2 条 → 0）
+
+- 388 无怪；389-397/399 全绿；**398、400（地图 303）各 1 条：eid 388 梦多古 evid 9 → 神圣劝化 138**。
+  - `_expand_summon_teams` 的 138 分支（96098059:89-99）：
+    `a=arg.split("-")`（名字 `梦多古:150-120-110`）；`$game_variables[234][map_id]`（=362）非 nil 时
+    emirror[elist.size] = "100-100-#{a0.to_f}-#{a1.to_f}-#{a2.to_f}"（"150.0" 这种），
+    elist.push(362)，evlist.push(@evlist[q])。
+- 验证：398/400 各 17/17；全量 400 见下。
+
 ## 今日已完成（2026-12-25 · 七）· 妖精之泉白天/黑夜（effect_surface.alpha）+ 387 档 143
 
 - **effect_surface.alpha（$game_map.effect_surface.alpha）**：之前 core 全局假设 0（「快照里没有灯光」），

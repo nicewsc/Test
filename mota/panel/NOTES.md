@@ -1,5 +1,11 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-25 · 八：新档 388-400
+
+- eid 388 梦多古 → 神圣劝化 138（_expand_summon_teams，emirror 100-100-{a0}-{a1}-{a2}、elist+=var234[map_id]）
+- 400 档 232 只全绿
+
+
 ## 2026-12-25 · 七：effect_surface.alpha（白天/黑夜）+ 143
 
 - save_reader.effect_alpha + State.effect_alpha；battle_ref 搬 saved_map.@effect_surface.@a（alpha 方法返回 nil，读 @a）

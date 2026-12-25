@@ -1770,7 +1770,20 @@ class EnemyProperty:
                         self.elist.append(self.elist[q])
                         self.evlist.append(self._evlist_at(q))
                 elif sid == 138:                      # 89-99 行 神圣劝化
-                    raise NotImplementedError("神圣劝化（138）未复刻：96098059:89-99")
+                    a = arg.split("-")
+                    v234 = self._var(234)
+                    cur = None
+                    if isinstance(v234, (list, tuple)):
+                        if 0 <= self.state.map_id < len(v234):
+                            cur = v234[self.state.map_id]
+                    if cur is not None:
+                        idx = len(self.elist)
+                        while len(self.emirror) <= idx:
+                            self.emirror.append(None)
+                        self.emirror[idx] = "100-100-%s-%s-%s" % (
+                            str(float(a[0])), str(float(a[1])), str(float(a[2])))
+                        self.elist.append(cur)
+                        self.evlist.append(self._evlist_at(q))
                 elif sid == 179:                      # 100-102 行 生机裂变
                     raise NotImplementedError("生机裂变（179）未复刻：96098059:100-102")
                 elif sid == 249:                      # 103-120 行 自然的呼唤
