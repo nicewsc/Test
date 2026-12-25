@@ -1613,8 +1613,14 @@ class EnemyProperty:
             ch = attr_of(cond, "self_switch_ch", "A")
             key = [self.state.map_id, evid, ch]
             found = False
-            for k, v in (self.state.self_switches or []):
-                if list(k) == key and v is True:
+            _ss = self.state.self_switches or []
+            if hasattr(_ss, "items"):
+                _pairs = _ss.items()             # world 快照：RubyHash
+            else:
+                _pairs = _ss                     # 存档：list of [key, bool]
+            for k, v in _pairs:
+                _k = getattr(k, "value", k)      # RubyHash key: _UnhashableKey
+                if list(_k) == key and v is True:
                     found = True
                     break
             if not found:
