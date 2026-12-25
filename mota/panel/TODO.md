@@ -89,6 +89,28 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-25 · 二）· 彻底删 panel 运行时（用户：留下对 core 有用的就行）
+
+- 删 `helper/calc/`（38.1 MB 旧计算副本）；清用户环境变量 `DSH_CALC_ENGINE`
+- git rm 36 个 panel 运行件/旧文档：live / gear_calc / gear_watch / overlay / helper_host /
+  calc_server / ingame / cross_exact / surrogate / cache_db / collect / regression /
+  spot_check / admin / backup / restore / watchdog / cmd / verify / test_calc /
+  test_pipeline / setup_device / health / smoke / export_data + 11 份旧 .md
+- 保留（对 core 有用）：plan.py / macro.py / rules.py / paths.py / deploy.py /
+  compat_check.py / data_check.py / gen_skill_types.py / equip_browser.py +
+  out/ 数据 + allow_dup_items.json + config.json + TODO.md / NOTES.md
+- 清 helper/io 里面板残留 27 个文件（calc_cache/calc_log/flag 等 8.24 MB）；
+  保留注入仍在写的 dsh_world.bin / supskill / items / kills / hunt / mobcur / gear /
+  cmd_token / panel_off.flag
+- 停掉残留 helper_host 进程（文件已删）；python 进程清零，Game 仍在跑、dsh_world.bin 仍更新
+- 清 out/ 运行时状态 11 个（calc_cache.db 22MB 等共 21.6 MB）：gear_history / gear_stats /
+  advice_cache / monster_comp / near / visited_maps / skill_costs / phase_debug /
+  equip_weights / regression_cases
+- compat_check 的 io 段改看 dsh_world.bin / dsh_supskill.txt
+- 验证：compat_check OK；unittest 117 OK；gold 172/0/2、跨存档 342/342
+- 副作用：mota/_tools 下老探针脚本（import live/gear_calc 等）会 ImportError（历史脚本，
+  不在版本库跟踪的人用范围内）
+
 ## 今日已完成（2026-12-25）· panel 侧交接 + 清理
 
 - 接手 panel 侧（以后 core 会话也管 panel）。

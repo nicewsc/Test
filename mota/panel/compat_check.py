@@ -89,7 +89,7 @@ def main():
 
     print('\n== io dir ==')
     warn(os.path.isdir(io), 'io dir exists: %s' % io, warns)
-    for name in ('calc_req.txt', 'calc_cache.txt'):
+    for name in ('dsh_world.bin', 'dsh_supskill.txt'):
         warn(os.path.exists(os.path.join(io, name)), name, warns)
 
     print('\n== verdict ==')

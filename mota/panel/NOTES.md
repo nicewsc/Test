@@ -1,5 +1,20 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-25 · 二：彻底删 panel 运行时
+
+- 用户确认：helper/calc 没用了、环境变量不需要了、面板内容可以直接去掉。
+- 删 helper/calc（38.1MB）；清 DSH_CALC_ENGINE 用户环境变量；停残留 helper_host。
+- 删 36 个 panel 运行件 + 旧文档（live/gear_calc/gear_watch/overlay/helper_host/
+  calc_server/ingame/cross_exact/surrogate/cache_db/collect/regression/spot_check/
+  admin/backup/restore/watchdog/cmd/verify/test_calc/test_pipeline/setup_device/
+  health/smoke/export_data/*.md）。
+- 留：plan.py / macro.py / rules.py / paths.py / deploy.py / compat_check.py /
+  data_check.py / gen_skill_types.py / equip_browser.py / out/ / allow_dup_items.json /
+  config.json / TODO.md / NOTES.md。
+- 清 io 残留 27 个（8.24MB）、out 运行时件 11 个（21.6MB）。
+- 验证：compat_check OK、unittest 117 OK、gold 172/0/2 + 342/342、dsh_world.bin 仍更新。
+
+
 ## 2026-12-25 · panel 侧交接 + 清理
 
 - 接手 panel 侧（核心会话）。
