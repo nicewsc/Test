@@ -3434,8 +3434,8 @@ class EnemyProperty:
                             self.ed[i] *= 0.9
                             self.edebuff[i].append([8, 357, 0, i, False])
 
-                # 75381327:1442-1523 雪葬系在 AOE 分支的 case（core 原来整段没有）
-                if sid == 242:                    # 雪葬LV2
+                # 75381327:1442-1523 雪葬系在 AOE 分支的 case
+                if sid == 242:                    # 1443-1454 雪葬LV2
                     if ((self.mequip_has(150) and not self._switch(199))
                             or self.mequip_has(125)) and self._var(154) == 2:
                         self.emisszero[i] += 1
@@ -3445,6 +3445,72 @@ class EnemyProperty:
                     self.ecombo[i] = math.sqrt(max(self.oldecombo[i], 0)) / 10.0
                     self.edebuff[i].append(
                         [6 if self.devotion else 4, 242, _a3, i, False])
+                elif sid in (335, 357):           # 1455-1477 雪葬LV3,LV4
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[i] += 1
+                    if (self._est(345) != 1 and self._est(362) != 1) or (
+                            (self.mequip_has(124) or self.mequip_has(125))
+                            and self._var(154) == 2):
+                        _a3 = ruby_to_i(a[3])
+                        self.oldecombo[i] -= _a3
+                        self.espcomp[i] += _a3
+                        self.ecombo[i] = math.sqrt(
+                            max(self.oldecombo[i], 0)) / 10.0
+                        self.edebuff[i].append(
+                            [7 if self.devotion else 5, 242, _a3, i, False])
+                    aoe = 0.5 * daco * damage
+                    if self._v226(34) >= 5:
+                        aoe *= 1.4
+                    if not self._switch(183):
+                        if self._v226(31) >= 5:
+                            self.afterevent.append([27, "7-7-%s-2" % aoe])
+                        else:
+                            self.afterevent.append([27, "5-5-%s-2" % aoe])
+                elif sid == 273:                  # 1478-1497 冰花LV2
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[i] += 1
+                    val273 = ruby_to_i(a[3]) + self.actor.power3
+                    if self.mequip_has(195):
+                        val273 *= 1.25
+                    self.oldecombo[i] -= val273
+                    self.espcomp[i] += val273
+                    self.ecombo[i] = math.sqrt(
+                        max(self.oldecombo[i], 0)) / 10.0
+                    self.edebuff[i].append(
+                        [6 if self.devotion else 4, 242, val273, i, False])
+                    self._est_set(273, [])
+                    cur273 = self._est(273)
+                    while len(cur273) <= i:
+                        cur273.append(None)
+                    cur273[i] = float(a[4]) / 100.0
+                    self.edebuff[i].append(
+                        [8 if self.devotion else 6, 273, 0, i, False])
+                elif sid == 336:                  # 1498-1522 冰花LV3
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[i] += 1
+                    if self._est(345) != 1 and self._est(362) != 1:
+                        self._est_set(273, [])
+                        cur273 = self._est(273)
+                        while len(cur273) <= i:
+                            cur273.append(None)
+                        cur273[i] = float(a[4]) / 100.0
+                        self.edebuff[i].append(
+                            [9 if self.devotion else 7, 273, 0, i, False])
+                    if (self._est(345) != 1 and self._est(362) != 1) or (
+                            (self.mequip_has(124) or self.mequip_has(125))
+                            and self._var(154) == 2):
+                        val336 = ruby_to_i(a[3]) + self.actor.power3
+                        if self.mequip_has(195):
+                            val336 *= 1.25
+                        self.oldecombo[i] -= val336
+                        self.espcomp[i] += val336
+                        self.ecombo[i] = math.sqrt(
+                            max(self.oldecombo[i], 0)) / 10.0
+                        self.edebuff[i].append(
+                            [9 if self.devotion else 7, 242, val336, i, False])
 
             return self._my_skill_tail(spc, first)
 
@@ -5439,7 +5505,7 @@ class EnemyProperty:
         elif sid == 153:                      # 412-426 不朽之力
             e309 = self._est(309)
             if isinstance(e309, dict):
-                e309[q] = e309.get(q, 0) - ruby_to_i(sv(a, 1))
+                e309[q] = e309.get(q, 0) - ruby_to_i(a[1])
             if self._v226(39) > 0:
                 self.enodamage[q] /= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
                 self.enodamagecomp[q] /= 1 - (1 - 0.1 * self._v226(39)) * float(a[0]) / 100.0
@@ -5483,8 +5549,28 @@ class EnemyProperty:
                 self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
 
     def counterskill2(self, i: int) -> float:
-        """`65115778:3687`：反击伤害 + Untouchable。"""
-        d = self.counterskill(i)
+        """`65115778:1890-1914`：反击伤害（二型）+ Untouchable。
+
+        与 counterskill 是两个函数：这里只做 82 / estatus128 / 221 / 290。
+        """
+        d = 0.0
+        if self.have_skill(i, 82):                    # 攻击反噬
+            a = float(self.eskill[i][82]) / 100
+            b = self.mturn_damage(i) - self.mtd_extra(i)
+            d += self.magicdam0(i, min(b, self.ehp[i]) * a)
+        if self._est(128) is not None:                # 荆棘光环
+            a = float(self._est(128)) / 100
+            b = self.mturn_damage(i) - self.mtd_extra(i)
+            d += self.ephysicaldam0(i, min(b, self.ehp[i]) * a)
+        if self.have_skill(i, 221):                   # 抗性皮肤
+            a = float(self.eskill[i][221]) / 100
+            b = self.mturn_damage(i) - self.mtd_extra(i)
+            d += self.eholydam0(min(b, self.ehp[i]) * a)
+        if self.have_skill(i, 290):                   # 寒冰尖刺
+            a = self.magicdam0(
+                i, float(self.eskill[i][290]) * self.eskilldamage[i]) \
+                * self.mturn_combo_ok(i)
+            d += a
         self.untouchable(i)
         return d
 

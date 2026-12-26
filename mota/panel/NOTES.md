@@ -1,5 +1,15 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-26 · 八：82 → 0，全量 8457/8457 全绿（A 线完成）
+
+- 444 eid1：switch206 → AOE 分支只做了 242，补上 335/357、273、336（oldecombo/espcomp/edebuff/estatus273）
+- 444 eid447：enemy_lose_pass(153) 里 `sv(a,1)` 又传了 list → 减 0 → estatus309 还在 → 多回血 800；
+  改 `ruby_to_i(a[1])`
+- 460 eid448：counterskill2 原本直接调 counterskill（多算了 18548）；ruby 的 counterskill2 只做
+  82/128/221/290 + Untouchable，重写
+- 全量 `scan_saves --quiet`：8457 只 一致 8457 / 差 0；单测 117 OK / 1 skipped
+
+
 ## 2026-12-26 · 七：570 → 82（全是数值差）
 
 - 法球 153/364/295 + 月之祝福；被动 157/155/66/228；enemy_lose_pass 一批；夜魔祭品 var231 四段；160 无敌斩
