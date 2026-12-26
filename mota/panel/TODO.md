@@ -89,6 +89,23 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-26 · 二）· 新档 427-439（210 只，205 → 150 差）
+
+- 新档 427-439 首扫 210 只全 raise「玩家被动 150 未复刻：96098059:1262-1291」。
+  实现三个玩家通用被动：150 神圣霜冻光环（每个 elist：oldecombo -= int(power3*0.5)，重算 ecombo）、
+  301 我方恩赐解脱（estatus[301]=True、mhitrate+=0.3、mdebuff [5,539,24,0,True]）、
+  330 灵动迅捷（ma += 0.06*ma、oldmcombo += 0.12*oldmcombo、mdebuff [4,330,...]、有 352 的怪 enodamage*=1.4）。
+- **小蓝帽对象身份判定**：`_bluehat_in_party` 原来用 actor_id 判 True → shield +5（85）。
+  ruby 的 `$game_party.actors.include?($game_actors[3])` 是 Object#== 身份比较，save Marshal.load 后
+  party.actors 与 $game_actors[3] 是两个实例 → false（80）。改成按对象身份判 → 205 → 150 差（60 一致，numeric 差清零）。
+- **玩家主动技能 152 妖术**（world 的 var183=[152] 后才会用到）：spc=rmcost(50)；
+  target=is_bkb(rtarget,true)；若非幻象 → exuanyun(target,3/4)+epassbreak(target,3/4)；若 emirror[target]!=nil
+  → 非 249 直接 ehp[target]=0（秒幻象）；enemy_magic_counter → spcost+=spc → success_magic →
+  未禁魔(switch274) 时 mturn+=1，<mfight.size 就递归 my_skill()，否则返回 nil。
+  新增 epassbreak(q,i)（epassskill 为空时只设 epassbreak[q]=i；否则 raise enemy_lose_pass 未复刻）。
+- 验证：world 351 状态 449 evid28/30/31/32 与 ruby --world 完全一致 5710124 / -68 / 134 回合。
+- 剩余：153 法球 132 条（5552905:946-989）、155 被动 2 条（96098059:503-978）。
+
 ## 今日已完成（2026-12-26 · 一）· 新档 401-426（537 只，73 → 0）
 
 - 401-426 首扫 73 条差异 / 13 档 → 全部清完。

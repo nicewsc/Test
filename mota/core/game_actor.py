@@ -397,8 +397,18 @@ class GameActor:
         return ids
 
     def _bluehat_in_party(self) -> bool:
-        """`$game_party.actors.include?($game_actors[3])` 且 actor3.level==3。"""
-        return 3 in self._party_actor_ids() and self._actor_level(3) == 3
+        """`$game_party.actors.include?($game_actors[3])` 且 actor3.level==3。
+
+        Ruby 的 Array#include? 对 Game_Actor 走 Object#==（对象身份）。
+        存档 Marshal.load 后 $game_party.actors 的 Game_Actor 与
+        $game_actors[3] 是两个不同实例 → false（之前用 actor_id 判成 True，
+        437 档小蓝帽 Lv3 入队后多了 +5 护盾就会算错）。
+        """
+        actors = attr_of(self.state.party, "actors") or []
+        data = attr_of(self.state.actors, "data") if self.state.actors is not None else None
+        if not (isinstance(data, (list, tuple)) and len(data) > 3 and data[3] is not None):
+            return False
+        return any(a is data[3] for a in actors) and self._actor_level(3) == 3
 
     # ------------------------------------------------------------- BUFF
 

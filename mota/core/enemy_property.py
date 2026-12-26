@@ -1267,8 +1267,28 @@ class EnemyProperty:
 
         # 我方通用被动（96098059:1262-1292）
         for sid in self.actor.all_skill:
-            if sid in (150, 301, 330):
-                raise NotImplementedError("玩家被动 %d 未复刻：96098059:1262-1291" % sid)
+            if sid == 150:                         # 1264-1270 神圣霜冻光环
+                if not self._tuihua():
+                    for q in range(len(self.elist)):
+                        self.oldecombo[q] -= int(self.actor.power3 * 0.5)
+                        self.ecombo[q] = math.sqrt(
+                            max(self.oldecombo[q], 0)) / 10.0
+            elif sid == 301:                       # 1271-1276 我方恩赐解脱
+                if not self._tuihua():
+                    self._est_set(301, True)
+                    self.mhitrate += 0.3
+                    self.mdebuff.append([5, 539, 24, 0, True])
+            elif sid == 330:                       # 1277-1290 灵动迅捷
+                if not self._tuihua():
+                    atplus = 0.06 * self.ma
+                    spplus = 0.12 * self.oldmcombo
+                    self.ma += atplus
+                    self.oldmcombo += spplus
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    self.mdebuff.append([4, 330, atplus, spplus, True])
+                    for q in range(len(self.elist)):
+                        if self.have_skill(q, 352):
+                            self.enodamage[q] *= 1.4
 
         if self._v232():
             for j in self._v232():
@@ -3028,6 +3048,36 @@ class EnemyProperty:
                     self.edebuff[target].append([5, 5, val, target, False])
             self.spcost += spc
             return True
+
+        if sid == 152:                        # 588-611 妖术（无参数）
+            spc = self.rmcost(50)
+            if self.spcost + spc > self.actor.sp:
+                return True
+            target = self.is_bkb(self.rtarget, True)
+            if target >= len(self.ebkb):
+                return True
+            if self.ebkb[target] == 1:
+                return True
+            if self.ebkb[target] > 0:
+                return False
+            if self.emirror[target] is None:      # 并非幻象
+                if self.devotion:                # 祭礼光环
+                    self.exuanyun(target, 4)
+                    self.epassbreak(target, 4)
+                else:
+                    self.exuanyun(target, 3)
+                    self.epassbreak(target, 3)
+            else:
+                if not self.got_p_val(self.elist[target], 249):
+                    self.ehp[target] = 0          # 直接杀死幻象
+            self.enemy_magic_counter(target)
+            self.spcost += spc
+            self.success_magic(spc)
+            if not self._switch(274):
+                self.mturn += 1
+                if self.mturn < len(self.mfight):
+                    return self.my_skill()
+            return None
 
         if value == "":
             # 无参数技能（51 大治愈术 / 371 圣光治愈 / 377 亡灵召唤 …）都还没做
@@ -6366,6 +6416,19 @@ class EnemyProperty:
                     else:
                         self._est_set(118, None)
                     self.eskill[q].pop(118, None)
+
+    def epassbreak(self, q: int, i: int) -> None:
+        """`5552905:2048`：破法（把怪物被动拆掉，i 回合后恢复）。"""
+        if self._est(219) is not None and self._est_q(219, q) is not None:
+            return
+        if self.have_skill(q, 66):
+            return
+        if self.epassbreak[q] == 0:              # 未被破坏
+            for j in self.epassskill[q]:
+                raise NotImplementedError(
+                    "enemy_lose_pass(%d) 未复刻：5552905:262" % j)
+        if self.epassbreak[q] < i:
+            self.epassbreak[q] = i
 
     def mchenmo(self, i: int) -> None:
         """`5552905:1961`：沉默玩家。"""
