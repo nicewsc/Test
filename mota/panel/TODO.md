@@ -64,6 +64,12 @@ core 也要能算出数（不是 raise）。
      counterskill2 误调完整的 counterskill（应只做 82/128/221/290 + Untouchable）。
    - 1–426 与 427–476 全量复验 0 差。
 2. **B 线（下一站）**：B-1 覆盖表 → B-2 fuzz → B-3 optimizer 三态
+   - **用 panel 的 chapter_pools 当候选宇宙**（已试跑，2026-12-26 晚）：
+     ch1 55 组 / ch2 1001 组 / ch3 3003 组（互斥对过滤后；slots 来自 chapter_pools）
+     257 个 ch1–3 存档 × 池组合 × 当前图怪 = **5,908,881 次 evaluate → 全部 ok，0 raise**
+     随机 30 组 × 31 只怪（193 档）与 ruby 对拍 → **930/930 一致**
+   - 缺口还在：ch4+（map>163，389 档）**没有 chapter pools**；school 过滤没用于 sweep（用池全集当超集）；
+     var183 技能栏 / var232 buff / var181 充能 / var284 形态 还没 fuzz
    - 先补「覆盖缺口」：未打章节（540–638）没有存档样本 → 只能靠 B-2 fuzz / 造状态
    - 未复刻清单：135 处 raise / 28 类（`coverage_scan` 可看）
    - 装备主动 / 被动缺口：194 / 136 / 193 / 128 / 22 等还 raise
@@ -76,6 +82,7 @@ core 也要能算出数（不是 raise）。
 - 12-26 三：妖术频率纠正、188 否决挂饰、微光披风/否决主动
 - 12-26 晚：152 妖术的 emirror 越界修复（440–445 扫出）
 - 12-26 深夜：570 → 82 → 0 差，全量 476 档 8457/8457 一致（A 线·现有样本）
+- 12-26 晚：用 panel chapter_pools 跑 B 线试点：257 档 590 万次 evaluate 0 raise + 930 条 ruby 对拍 0 差
   - 覆盖范围：189/634 图、384/1201 eid；后段章节没打过（≠ 全游戏验证）
   - 法球 153/364/295、被动 157/155/66/228、enemy_lose_pass、夜魔祭品、160 无敌斩
   - AOE 分支 273/336/335/357、counterskill2、enemy_lose_pass(153) 的回血

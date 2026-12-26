@@ -7,6 +7,13 @@
 540–638 的后段章节（真理之要塞上层、赤炼天盘、外层空间、远古殿堂、恶魔营地、丧钟之塔、
 冰冻高地、晴雪城南门、圣光礼拜堂…）没有样本、没验证。A 线全绿 ≠ 全游戏。
 
+## 2026-12-26 · 九：B 线试点（panel 的 chapter_pools 当候选宇宙）
+
+- chapter_pools：ch1 55 组(slots2) / ch2 1001 组(slots4) / ch3 3003 组(slots6)（equip_conflicts 过滤后）
+- 257 个 ch1–3 存档 × 全部池组合 × 当前图怪 → 5,908,881 次 evaluate，**0 raise**（7041 秒）
+- 193 档随机 30 组 × 31 只怪 与 ruby 对拍 → 930/930 一致
+- 缺口：ch4+ 无池；school 过滤未用于 sweep；技能栏/buff/充能/形态未 fuzz
+
 ## 2026-12-26 · 八：82 → 0，全量 8457/8457 全绿（A 线完成）
 
 - 444 eid1：switch206 → AOE 分支只做了 242，补上 335/357、273、336（oldecombo/espcomp/edebuff/estatus273）
