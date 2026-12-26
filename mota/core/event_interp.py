@@ -25,15 +25,27 @@ HANDLED_CODES = {
     115, 116,                   # 退出事件 / 消除事件
     102, 402, 404,              # 选项
     355, 655,                   # 脚本（识别有限模式）
+    126,                        # 道具增减（门扣钥匙）
 }
 # 表现类：不改世界状态，直接忽略
 IGNORED_CODES = {
     101, 401, 102 if False else 101, 108, 408, 106, 509,     # 文字 / 注释 / 等待
     241, 242, 245, 223, 250, 210, 207, 209, 140, 141, 205,  # 音乐 / 画面 / 移动
-    104, 105, 126, 127, 125,                                  # 敌人 HP/状态
+    104, 105, 127, 125,                                      # 敌人 HP/状态
     220, 221, 222, 214, 215, 224, 231, 232,                   # 淡入淡出等
     133, 134, 136, 137, 138, 139,                             # 队伍
     301, 302, 303, 304, 605,
+}
+
+# 2026-12-27：原 25 种 unknown 全部分类（不再有 unknown）
+#   演出/UI: 103 数字输入 131 地图名 135 遇敌 202 事件移动 203 滚屏 204 移动路线
+#            225 震屏 235 消图 236 天气 246/317 战斗动画 351/352/354 菜单/存档/回标题
+#   角色/战斗: 129 队 313 状态 316 变身 318 强制行动 320/322 改名/改外观
+#   控制流: 112 Loop 113 Break 118 Label 119 Jump 413 Repeat（walk 直通，不做跳转模拟）
+IGNORED_CODES |= {
+    103, 131, 135, 202, 203, 204, 225, 235, 236, 246, 317, 351, 352, 354,
+    129, 313, 316, 318, 320, 322,
+    112, 113, 118, 119, 413,
 }
 
 
@@ -44,6 +56,8 @@ class Env:
     variables: dict = field(default_factory=dict)       # id -> int
     self_switches: set = field(default_factory=set)     # (map, ev, ch) 开着
     common_events: list | None = None                   # 117 用
+    items: dict = field(default_factory=dict)           # id -> 数量（钥匙等）
+    locals: dict = field(default_factory=dict)          # 355 脚本里的 @a 等
 
     def sw(self, i):
         return i in self.switches
@@ -110,6 +124,35 @@ def eval_branch(params, env: Env, map_id=None, event_id=None):
     if t == 2:
         ch = params[1]
         return env.ssw(map_id, event_id, ch) == (params[2] == 0)
+    if t == 12:
+        return eval_script(params[1], env)
+    return None
+
+
+def eval_script(text, env: Env):
+    """极简脚本条件（门/钥匙用）：@a>=15、@task_id==1、@sw …
+    判不了返回 None。"""
+    import re
+    s = str(text).strip()
+    m = re.match(r'^(.+?)\s*(==|>=|<=|!=|>|<)\s*(.+)$', s)
+    if m:
+        def _v(tok):
+            tok = tok.strip()
+            if tok.startswith('@'):
+                return env.locals.get(tok[1:])
+            try:
+                return int(tok)
+            except ValueError:
+                return None
+        a, b = _v(m.group(1)), _v(m.group(3))
+        if a is None or b is None:
+            return None
+        op = m.group(2)
+        return {'==': a == b, '>=': a >= b, '<=': a <= b,
+                '!=': a != b, '>': a > b, '<': a < b}[op]
+    if s.startswith('@'):
+        v = env.locals.get(s[1:])
+        return bool(v) if v is not None else None
     return None
 
 
@@ -248,8 +291,8 @@ def walk(commands, env: Env, map_id=None, event_id=None, *,
                 out.append({"kind": "transfer", "map": int(p[1]),
                             "x": int(p[2]), "y": int(p[3])})
             else:
-                if unknown is not None:
-                    unknown.append("201:variable-destination")
+                out.append({"kind": "transfer_var", "map_var": int(p[1]),
+                            "x_var": int(p[2]), "y_var": int(p[3])})
         elif code == 117:                                # 公共事件
             out.append({"kind": "common", "id": int(p[0])})
             ce = None
@@ -267,13 +310,35 @@ def walk(commands, env: Env, map_id=None, event_id=None, *,
             out.append({"kind": "erase"})
             if not symbolic:
                 break
-        elif code in (355, 655):                         # 脚本
-            pass  # 只收「知道有脚本」，不执行
+        elif code in (355, 655):                         # 脚本（极简）
+            import re as _re
+            for line in str(p[0] if p else '').split("\n"):
+                mm = _re.match(r'\s*@(\w+)\s*=\s*\$game_party\.item_number\((\d+)\)', line)
+                if mm:
+                    env.locals[mm.group(1)] = env.items.get(int(mm.group(2)), 0)
+                    continue
+                mm = _re.match(r'\s*@(\w+)\s*=\s*(\d+)\s*$', line)
+                if mm:
+                    env.locals[mm.group(1)] = int(mm.group(2))
+                    continue
+                mm = _re.match(r'\s*\$game_variables\[(\d+)\]\s*=\s*(\d+)\s*$', line)
+                if mm:
+                    env.variables[int(mm.group(1))] = int(mm.group(2))
+        elif code == 126:                                # 道具增减（门开锁扣钥匙）
+            iid, op, ot, val = int(p[0]), int(p[1]), int(p[2]), int(p[3])
+            if ot == 1:
+                val = env.var(val)
+            if op == 1:
+                val = -val
+            out.append({"kind": "item", "id": iid, "delta": val})
+            env.items[iid] = env.items.get(iid, 0) + val
         elif code in (0, 101, 401, 108, 408, 106, 509, 104, 105,
                       210, 207, 209, 241, 242, 245, 223, 250, 126,
                       220, 221, 222, 214, 215, 224, 231, 232, 133,
                       134, 136, 137, 138, 139, 140, 141, 205, 127,
                       125, 301, 302, 303, 304, 605):
+            pass
+        elif code in IGNORED_CODES:
             pass
         else:
             if unknown is not None:

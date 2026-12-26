@@ -36,6 +36,7 @@ def scan(maps=None):
     codes = Counter()
     unknown = Counter()
     trans = []          # (from_map, event_id, to_map)
+    tvar = []           # 变量目的地 201
     has_cond = 0
     for mid, j in maps.items():
         for evid, ev in (j.get("events") or {}).items():
@@ -55,13 +56,16 @@ def scan(maps=None):
                 for e in effs:
                     if e.get("kind") == "transfer":
                         trans.append((mid, evid, e["map"], e["x"], e["y"]))
+                    elif e.get("kind") == "transfer_var":
+                        tvar.append((mid, evid, e.get("map_var")))
                         cond = pg.get("cond") or {}
                         if (cond.get("switch1_valid") or cond.get("switch2_valid")
                                 or cond.get("variable_valid")
                                 or cond.get("self_switch_valid") or unc):
                             has_cond += 1
     return {"codes": codes, "unknown": unknown, "transfers": trans,
-            "transfers_cond": has_cond, "maps": len(maps)}
+            "transfers_cond": has_cond, "maps": len(maps),
+            "transfer_var": tvar}
 
 
 def reach(edges, start=1, allmaps=None):
@@ -99,7 +103,7 @@ def main(argv=None):
     print("  walk 未知: %s" % res["unknown"].most_common(10))
 
     tr = res["transfers"]
-    print("传送 201: %d 条（带条件 %d）" % (len(tr), res["transfers_cond"]))
+    print("传送 201: %d 条（直接 %d + 变量目的地 %d，带条件 %d）" % (len(tr) + len(res["transfer_var"]), len(tr), len(res["transfer_var"]), res["transfers_cond"]))
     # 和 gates.json 对照
     try:
         g = json.load(open(os.path.join(OUT, "gates.json"), encoding="utf-8"))
@@ -120,6 +124,7 @@ def main(argv=None):
         "codes": dict(codes),
         "unknown_codes": unk_codes,
         "transfers": len(tr),
+        "transfer_var": len(res["transfer_var"]),
         "transfers_cond": res["transfers_cond"],
         "reachable_all_edges": len(r_all),
         "unreachable": un,
