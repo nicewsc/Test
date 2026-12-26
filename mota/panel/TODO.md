@@ -89,6 +89,25 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-26 · 三）· 妖术频率纠正 + 188 否决挂饰 / 微光披风主动
+
+- **纠正**：玩家技能 152 妖术不是每回合释放。turn0 放一次后 mturn=1 == mfight.size，
+  `if @mturn<@mfight.size` 不再成立 → 之后全是普攻（core trace：my_skill 只被调 1 次）。
+- 实现 **188 否决挂饰** 相关：
+  - battle_init 96098059:1834-1860：buff21 且 mequip 188 → 对每个 q：elevel<35 或 200<elevel<208
+    且 dex<1002 → epassbreak(q, 6)（devotion 时 7）；另 buff22（量贩）/194 仍 raise。
+  - player_miss 5552905:1833-1836：同条件下 ehit -= 0.1。
+  - 修名字冲突：实例属性 self.epassbreak (list) 压住方法 → 方法改名 `_epassbreak`。
+- **「是否使用装备主动」也是决策**：
+  - 微光披风 155 主动「隐身」：15% init_maxsp(=630→94 SP) → add_buff(7,0)→ 战斗中 check_buff(7)
+    （mskilldef×0.75、155 破隐一击 vcs=min(5+power2/100,10) 等）。
+  - 否决挂饰 188 主动「否决之力」：18% init_maxsp(→113 SP) → add_buff(21,0) → 上面的 epassbreak
+    + player_miss -0.1。迷幻噩梦 elevel 26、dex 66 → 条件满足。
+- 440 档（hp 6808058）实测：无主动 6010239 / 隐身 5300482 / 188+两个主动 5124486（ruby 对拍一致）。
+  91 个合法单格 loadout × 4 种 buff 选项 → 最低 5124486 @ (169,188,150,155,164,85) + both；
+  次优 5235697 @ (169,157,150,155,164,85) + 隐身。
+- 注：16:13 world 快照 5710124 与 440 档 6010239 差（ruby 两边同值）→ world 与 save 还有某字段不同，待查。
+
 ## 今日已完成（2026-12-26 · 二）· 新档 427-439（210 只，205 → 150 差）
 
 - 新档 427-439 首扫 210 只全 raise「玩家被动 150 未复刻：96098059:1262-1291」。

@@ -1612,7 +1612,20 @@ class EnemyProperty:
             raise NotImplementedError("诡计之雾破隐未复刻：96098059:1826-1830")
         if self._v226(33) >= 5:               # 96098059:1831-1833 鸿蒙仙体
             self.afterevent.append([105, 0])
-        for eid in (188, 194, 136, 193, 128):
+        # 96098059:1834-1860 否决：buff21 + 188 → epassbreak(q, 6/7)
+        for q in range(len(self.elist)):
+            if self.actor.check_buff(22):        # 量贩否决挂坠
+                raise NotImplementedError(
+                    "量贩否决挂坠未复刻：96098059:1835-1843")
+            if self.actor.check_buff(21) and self.mequip_has(188):
+                if ((self.elevel[q] < 35)
+                        or (self.elevel[q] > 200 and self.elevel[q] < 208)) \
+                        and attr_of(self.enemy_data(q), "dex", 0) < 1002:
+                    self._epassbreak(q, 7 if self.devotion else 6)
+            if self.actor.check_buff(21) and self.mequip_has(194):
+                raise NotImplementedError(
+                    "超凡否决挂坠未复刻：96098059:1853-1859")
+        for eid in (194, 136, 193, 128):
             if self.mequip_has(eid):
                 raise NotImplementedError(
                     "破隐/否决装备 %d 未复刻：96098059:1834-1945" % eid)
@@ -3063,10 +3076,10 @@ class EnemyProperty:
             if self.emirror[target] is None:      # 并非幻象
                 if self.devotion:                # 祭礼光环
                     self.exuanyun(target, 4)
-                    self.epassbreak(target, 4)
+                    self._epassbreak(target, 4)
                 else:
                     self.exuanyun(target, 3)
-                    self.epassbreak(target, 3)
+                    self._epassbreak(target, 3)
             else:
                 if not self.got_p_val(self.elist[target], 249):
                     self.ehp[target] = 0          # 直接杀死幻象
@@ -5500,8 +5513,11 @@ class EnemyProperty:
         ehit = 1
         if self.mequip_has(215):
             ehit -= 0.2
-        if self.actor.check_buff(21) and self.mequip_has(188):
-            raise NotImplementedError("否决挂坠命中未复刻：5552905:1833-1836")
+        if self.actor.check_buff(21) and self.mequip_has(188):   # 5552905:1833-1836
+            if ((self.elevel[q] < 35)
+                    or (self.elevel[q] > 200 and self.elevel[q] < 208)) \
+                    and attr_of(self.enemy_data(q), "dex", 0) <= 1002:
+                ehit -= 0.1
         if self.actor.check_buff(21) and self.mequip_has(194):
             raise NotImplementedError("超凡否决挂坠命中未复刻：5552905:1838-1840")
         if self._est(169) is not None:
@@ -6417,7 +6433,7 @@ class EnemyProperty:
                         self._est_set(118, None)
                     self.eskill[q].pop(118, None)
 
-    def epassbreak(self, q: int, i: int) -> None:
+    def _epassbreak(self, q: int, i: int) -> None:
         """`5552905:2048`：破法（把怪物被动拆掉，i 回合后恢复）。"""
         if self._est(219) is not None and self._est_q(219, q) is not None:
             return
