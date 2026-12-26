@@ -118,7 +118,7 @@ def scan_save(path: str, tmp_dir: str, verbose: bool = False) -> dict:
             result["same"] += 1
         else:
             result["diff"] += 1
-            if len(result["diffs"]) < 20:
+            if len(result["diffs"]) < 100000:
                 result["diffs"].append((eid, evid, core, ruby))
     return result
 
