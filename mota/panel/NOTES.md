@@ -1,5 +1,14 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-26 · 一：新档 401-426
+
+- 85/122 爆破人形：mdebuff id 硬编码 85，名字读 skill 85
+- Untouchable（counter → untouchable）、ecleardebuff 312、244 能量转移、var226[18] 协同克星、137 绝对净化 + mpurge + del_all_buff
+- estatus273（erecover/erecover2）、enemy_end_debuff 273、雪葬 else 分支 per-sid（273 冰花LV2 等）
+- battle_end 条件 `{{}}!=0`（空数组也算）、mdebuff 短条目长度守卫、actor_view._src 的 base 方法
+- 401-426 537 只全绿
+
+
 ## 2026-12-25 · 八：新档 388-400
 
 - eid 388 梦多古 → 神圣劝化 138（_expand_summon_teams，emirror 100-100-{a0}-{a1}-{a2}、elist+=var234[map_id]）

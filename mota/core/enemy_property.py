@@ -976,7 +976,7 @@ class EnemyProperty:
         )
         implemented_passives = (
             4, 5, 6, 9, 13, 14, 18, 21, 31, 32, 45, 46, 54, 55, 68,
-            72, 153, 203, 223, 280, 107, 289,
+            72, 153, 203, 223, 280, 107, 289, 244,
         )
         # 96098059:1471-1477：暗夜猎影只在「夜晚」生效。
         # $ymjl 由夜幕降临（技能 296，68781466:719-723）置 1；
@@ -1028,8 +1028,15 @@ class EnemyProperty:
                         elif eq == 15:
                             self.ea[q] -= 40
                     if self._var(226) != 0 and self._v226(18) is not None:
-                        raise NotImplementedError(
-                            "协同克星（var226[18]）未复刻：96098059:655-662")
+                        v18 = self._v226(18)              # 96098059:655-662 协同克星
+                        self.emakedamage[q] *= 1 - v18 * 0.05
+                        self.enodamage[q] *= 1 + v18 * 0.04
+                        if v18 > 5:
+                            self._set_edamage(self.edamage
+                                              - self.actor.maxhp / 100.0)
+                        if v18 == 10:
+                            self._set_edamage(self.edamage
+                                              - self.actor.maxhp / 100.0)
                     continue
                 if sid == 70:
                     # 破甲熔炎（96098059:825-827）：只登记 debuff，
@@ -3055,7 +3062,8 @@ class EnemyProperty:
             spc = self.rmcost(ruby_to_i(a[0]) if a else 0)
             if self.spcost + spc * first > self.actor.sp:
                 return True
-            name_parts = str(attr_of(self.state.skill(sid), "name", "")).split("|")
+            # Ruby 硬编码读技能 85 的名字（Lv1 的 |2:...）；sid 可能是 122（Lv2 |5:...）
+            name_parts = str(attr_of(self.state.skill(85), "name", "")).split("|")
             plus = float(ruby_to_i(name_parts[1])) if len(name_parts) > 1 else 0.0
             mp = (float(a[2]) if len(a) > 2 else 0.0) \
                 + self.actor.magicpower * plus
@@ -3065,7 +3073,7 @@ class EnemyProperty:
             turns = (ruby_to_i(a[1]) if len(a) > 1 else 0) + 1
             boom = mp * (float(a[3]) if len(a) > 3 else 0.0) / 100.0
             self.mdebuff.insert(
-                0, [turns, sid, "%s|%s" % (mp, self.edamage), boom, True])
+                0, [turns, 85, "%s|%s" % (mp, self.edamage), boom, True])
             if not self.havedamage:
                 self._est_set(85, 1)
             self.spcost += spc * first
@@ -3166,8 +3174,15 @@ class EnemyProperty:
                         self.exuanyun(_t, turns + 1)
                     else:
                         self.exuanyun(_t, turns)
-                # 1629：单 target 的 oldecombo 削减 + 到期恢复记录
-                if len(a) > 3:
+                # 1611-1709 case @mfight[@mturn]
+                if sid == 242:                    # 1614-1636 雪葬LV2
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[_t] += 1
+                    if self._est(229) is None:
+                        self.mdebuff.append(
+                            [6 if self.devotion else 4, 229, 0.12, 0, False])
+                        self._est_set(229, True)
                     _a3 = ruby_to_i(a[3])
                     self.oldecombo[_t] -= _a3
                     self.espcomp[_t] += _a3
@@ -3175,14 +3190,84 @@ class EnemyProperty:
                         max(self.oldecombo[_t], 0)) / 10.0
                     self.edebuff[_t].append(
                         [6 if self.devotion else 4, 242, _a3, _t, False])
-                    if self._est(229) is None:
+                elif sid in (335, 357):           # 1637-1663 雪葬LV3,LV4
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[_t] += 1
+                    if self._est(229) is None and self._est(345) != 1 \
+                            and self._est(362) != 1:
                         self.mdebuff.append(
-                            [6 if self.devotion else 4, 229, 0.12, 0, False])
+                            [7 if self.devotion else 5, 229, 0.15, 0, False])
                         self._est_set(229, True)
-                if sid == 229:
+                    if (self._est(345) != 1 and self._est(362) != 1) or (
+                            (self.mequip_has(124) or self.mequip_has(125))
+                            and self._var(154) == 2):
+                        _a3 = ruby_to_i(a[3])
+                        self.oldecombo[_t] -= _a3
+                        self.espcomp[_t] += _a3
+                        self.ecombo[_t] = math.sqrt(
+                            max(self.oldecombo[_t], 0)) / 10.0
+                        self.edebuff[_t].append(
+                            [7 if self.devotion else 5, 242, _a3, _t, False])
+                    if not self._switch(183):
+                        aoe = 0.5 * daco * damage
+                        self.afterevent.append([27, "5-5-%s-2" % aoe])
+                elif sid == 273:                  # 1664-1683 冰花LV2
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[_t] += 1
+                    val273 = ruby_to_i(a[3]) + self.actor.power3
+                    if self.mequip_has(195):
+                        val273 *= 1.25
+                    self.oldecombo[_t] -= val273
+                    self.espcomp[_t] += val273
+                    self.ecombo[_t] = math.sqrt(
+                        max(self.oldecombo[_t], 0)) / 10.0
+                    if self.devotion:
+                        self.edebuff[_t].append([6, 242, val273, _t, False])
+                        self._est_set(273, [])
+                        cur273 = self._est(273)
+                        while len(cur273) <= _t:
+                            cur273.append(None)
+                        cur273[_t] = float(a[4]) / 100.0
+                        self.edebuff[_t].append([8, 273, 0, _t, False])
+                    else:
+                        self.edebuff[_t].append([4, 242, val273, _t, False])
+                        self._est_set(273, [])
+                        cur273 = self._est(273)
+                        while len(cur273) <= _t:
+                            cur273.append(None)
+                        cur273[_t] = float(a[4]) / 100.0
+                        self.edebuff[_t].append([6, 273, 0, _t, False])
+                elif sid == 336:                  # 1684-1708 冰花LV3
+                    if ((self.mequip_has(150) and not self._switch(199))
+                            or self.mequip_has(125)) and self._var(154) == 2:
+                        self.emisszero[_t] += 1
+                    if self._est(345) != 1 and self._est(362) != 1:
+                        self._est_set(273, [])
+                        cur273 = self._est(273)
+                        while len(cur273) <= _t:
+                            cur273.append(None)
+                        cur273[_t] = float(a[4]) / 100.0
+                        self.edebuff[_t].append(
+                            [9 if self.devotion else 7, 273, 0, _t, False])
+                    if (self._est(345) != 1 and self._est(362) != 1) or (
+                            (self.mequip_has(124) or self.mequip_has(125))
+                            and self._var(154) == 2):
+                        val336 = ruby_to_i(a[3]) + self.actor.power3
+                        if self.mequip_has(195):
+                            val336 *= 1.25
+                        self.oldecombo[_t] -= val336
+                        self.espcomp[_t] += val336
+                        self.ecombo[_t] = math.sqrt(
+                            max(self.oldecombo[_t], 0)) / 10.0
+                        self.edebuff[_t].append(
+                            [9 if self.devotion else 7, 242, val336, _t, False])
+                elif sid == 229:
                     # 75381327:1612-1613：229 的无条件 debuff（3 回合，到期按
                     # 血量比例 0.08 斩杀；见 player_end_debuff 的 229 分支）
                     self.mdebuff.append([3, 229, 0.08, 0, False])
+                self.enemy_magic_counter(_t)        # 75381327:1739
                 return self._my_skill_tail(spc, first)
 
             # ---- if 分支：AOE（原逻辑）----
@@ -4308,6 +4393,11 @@ class EnemyProperty:
                 self.edebuff[q].append(
                     [ruby_to_i(a[0]) + 1, self.efight[q][self.eturn[q]], q,
                      [ruby_to_i(a[1]), float(a[2]), float(a[3]) / 100], True])
+        elif sid == 137:                       # 931-934 绝对净化
+            self.mpurge()
+            self.eturn[q] += 1
+            if self.eturn[q] < len(self.efight[q]):
+                self.enemy_skill(q)
         elif sid == 140:                       # 935-948 狂战怒吼
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             val = int(a[0])
@@ -4590,9 +4680,16 @@ class EnemyProperty:
                 coe *= 0.3
             self.edecdamage[q] -= coe * i[3][1]
             self.edecdamagecomp[q] += coe * i[3][1]
+        elif sid == 273:                # 3523-3526 封回血到期
+            est273 = self._est(273)
+            if est273 is not None:
+                while len(est273) <= q:
+                    est273.append(None)
+                if est273[q] != 0:
+                    est273[q] = 0
         elif sid in (2, 3, 4, 195, 7, 8, 9, 10, 62, 15, 58, 25,
                      88, 89, 106, 164, 166, 206, 231,
-                     362, 345, 180, 218, 225, 337, 357, 373, 273,
+                     362, 345, 180, 218, 225, 337, 357, 373,
                      537, 293, 299, 302, 323, 365, 392, 393):
             raise NotImplementedError(
                 "enemy_end_debuff %d 未复刻：65115778:3336-3569" % sid)
@@ -4763,6 +4860,11 @@ class EnemyProperty:
                         self.emaxhp[q] * 0.5)
                 i[2][1] = self.ehp[q]
                 i[2][0] = self.alldamage
+            elif i[1] == 312:                 # 3186-3191 不可侵犯
+                if i[0] == 0:
+                    self._est_set(312, False)
+                    self.oldmcombo += i[2] * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
             else:
                 if i[1] not in EDEBUFF_WITH_TURN_EFFECT:
                     # Ruby 的 case 落空 = 没有逐回合效果（如 5 沉默 / 6 祭礼沉默）
@@ -5063,6 +5165,16 @@ class EnemyProperty:
             if self._est(203).get(q) is None:
                 self._est(203)[q] = 1
             return
+        if sid == 244:  # 79368735:221-230 能量转移
+            li = self.actor.power1
+            if li > int(a[0]):
+                li2 = li - int(a[0])
+                self.oldmshield -= li2 * 0.1
+                self.mshield = self.actor.rshield(self.oldmshield)
+                self.oldeshield[q] += li2 * 0.1
+                self.oldeshieldcomp[q] -= li2 * 0.1
+                self.eshield[q] = self.actor.rshield(self.oldeshield[q])
+            return
         if sid == 289:  # 79368735:234-240 结晶
             val = ruby_to_i(self.eskill[q][289])
             if not self.have_skill(q, 223) and self._var(226) != 0 \
@@ -5196,8 +5308,7 @@ class EnemyProperty:
                 * self.mturn_combo_ok(i)
             d += a
         self._est_set(230, None)                      # 1874
-        if self.got_p_val(self.elist[i], 312):        # Untouchable 5552905:205
-            raise NotImplementedError("不可侵犯 Untouchable 未复刻：5552905:205-214")
+        self.untouchable(i)                           # 1875 Untouchable(i)
         if self._est(301) is None:                    # 1876-1880 lsvar 回复量
             self.lsvar[i] = self.erecover(i, self.lsvar[i])
         else:
@@ -5208,6 +5319,30 @@ class EnemyProperty:
                 self.hskreturn(i)
         return d
 
+    def mpurge(self) -> None:
+        """`37263335:1505-1531`：玩家被敌方净化。"""
+        if (self.mequip_has(137) or self.mequip_has(115)) \
+                and self.actor.check_buff(48):
+            return
+        i = len(self.mdebuff) - 1
+        while i >= 0:
+            i -= 1
+            if len(self.mdebuff[i]) > 4 and self.mdebuff[i][4] is True:
+                self.player_end_debuff(self.mdebuff[i])
+                del self.mdebuff[i]
+        self.mofang = 0                                 # 击碎护盾
+        if self._var(232) != 0:
+            _bs = getattr(self.actor, "_src", None) or self.actor
+            self.oldmcombo -= self.actor.atkspeed - _bs.atkspeed_base()
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            self.mmiss /= (1 - self.actor.miss) / (1 - _bs.miss_base())
+            self.mhitrate -= self.actor.hitrate - _bs.hitrate_base()
+            self.mskilldam /= self.actor.skilldam / _bs.skilldam_base()
+            self.mvampire -= self.actor.vampire - _bs.vampire_base()
+            _bs.del_all_buff()
+            if [7] not in self.afterevent:
+                self.afterevent.append([7])
+
     def enemy_magic_counter(self, q: int) -> None:
         """`37263335:1415`：怪物魔法反制（技能 81）。
 
@@ -5216,7 +5351,7 @@ class EnemyProperty:
         """
         if self.have_skill(q, 81):
             self._add_edamage(self.magicdam0(q, ruby_to_i(self.eskill[q][81])))
-            raise NotImplementedError("mpurge（敌方净化）未复刻：37263335:1505-1531")
+            self.mpurge()                               # 1418
 
     def player_counter_skill(self, q: int) -> float:
         """`75381327_主角技能.rb:1851`：玩家反击。
@@ -5393,8 +5528,8 @@ class EnemyProperty:
 
     def erecover(self, q: int, value: float) -> float:
         """`5552905:1794`。样本没有治疗削弱装备。"""
-        if self._est(273) is not None:
-            raise NotImplementedError("estatus273 未复刻：5552905:1795-1797")
+        if self._est(273) is not None and self._est_q(273, q) is not None:
+            value *= 1 - self._est_q(273, q)
         for eid in (161, 197, 213):
             if self.mequip_has(eid):
                 raise NotImplementedError("装备 %d 的治疗削弱未复刻：5552905:1798-1806" % eid)
@@ -5408,8 +5543,8 @@ class EnemyProperty:
 
     def erecover2(self, q: int, value: float) -> float:
         """`5552905:3627` 克莱拉：和 `erecover` 几乎一样，少了幽冥剧毒那一步。"""
-        if self._est(273) is not None:
-            raise NotImplementedError("estatus273 未复刻：5552905:3628-3630")
+        if self._est(273) is not None and self._est_q(273, q) is not None:
+            value *= 1 - self._est_q(273, q)
         if self.mequip_has(161):
             value *= 0.5
         if self.mequip_has(197):
@@ -5833,9 +5968,11 @@ class EnemyProperty:
 
     def battle_end(self) -> None:
         self.turncount = max(1, self.turncount)
-        if self._v232():
-            # 5552905:1533-1537：战斗结束把 var232 恢复成 battle_init 时的克隆
-            # （96098059:581 `@mallbuffsave = $game_variables[232].clone`）。
+        # 5552905:1533-1537：战斗结束把 var232 恢复成 battle_init 时的克隆
+        # （96098059:581 `@mallbuffsave = $game_variables[232].clone`）。
+        # Ruby 的条件是 `$game_variables[232]!=0` —— 空数组 [] != 0 也为 true
+        # （mpurge 的 del_all_buff 可能把它清空，此时仍要恢复）。
+        if self._var(232) != 0:
             self.state.set_var(232, list(self.mallbuffsave))
 
     # ------------------------------------------------------- 伤害/恢复公式

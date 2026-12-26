@@ -89,6 +89,39 @@ M2  🔄 双向伤害 + 蓝耗（进行中，2026-12-08）
         → 2026-12-08：mota/core/game_actor.py 已实现全套派生属性（22 组合 × gold 0 DIFF），
           EnemyProperty 换用 GameActor 的接线还没做，仍以 ActorView 过渡
 
+## 今日已完成（2026-12-26 · 一）· 新档 401-426（537 只，73 → 0）
+
+- 401-426 首扫 73 条差异 / 13 档 → 全部清完。
+- **85/122 爆破人形（42 条）**：玩家技能多了 122（爆破人形Lv2）。
+  ruby 的 `when 85,122` 里硬编码写 **85**：`@mdebuff.insert(0,[..,85,..])`、
+  `mp` 的加成读 `$data_skills[85].name.split("|")[1]`（Lv1 的 |2:0）→ core 原来用 sid 的
+  （122 的 |5:）→ mdebuff 122 走 mcleardebuff 报错。两处都改硬编码 85。
+- **Untouchable（24 条）**：counterskill 里 `Untouchable(i)` 被写成 raise → 调 `self.untouchable(i)`；
+  并补 ecleardebuff 312（不可侵犯到期：estatus[312]=false、oldmcombo += i[2]*mdecelresi）。
+- **244 能量转移**（3 条）：enemy_gain_pass 分支（li=actor.power1；li>a[0] → oldmshield-=li2*0.1、
+  oldeshield[q]+=li2*0.1…）+ implemented_passives。
+- **协同克星 var226[18]**（2 条）：emakedamage*=1-v18*0.05、enodamage*=1+v18*0.04、
+  v18>5 / ==10 时 `self.edamage-=maxhp/100`（**setter** → _set_edamage）。
+- **137 绝对净化**（1 条）：enemy_skill 分支 → mpurge()；eturn+=1 再递归 enemy_skill。
+  + **mpurge**（37263335:1505-1531）：mdebuff[4]==true 的条目 player_end_debuff 后删；mofang=0；
+    var232!=0 → 用 actor 的 base 值还原 oldmcombo/miss/hitrate/skilldam/vampire + del_all_buff + afterevent[7]。
+  + **del_all_buff**（script 15:81）：战斗中只删 var232 中 j[4]==nil 且 id∉(32,46,47,25) 的条目；39 刷新球重置 var183。
+- 踩到的坑（都修了）：
+  - mdebuff 有些条目只有 4 格（`[5,25,'5-200-100',0]`）→ ruby 越界取 [4] 为 nil，Python IndexError → 判 len。
+  - actor_view 的 base 方法（atkspeed_base 等）没有 → __getattr__ 返 0 → 要用 `actor._src.xxx_base()`（并括号调用）。
+  - `mpurge` 里 `self.actor.del_all_buff()` → ActorView 无此方法 → 同样走 `_src`。
+  - **battle_end** 的 `if self._v232():` → 被 del_all_buff 清成 [] 后是 falsy，但 ruby 是 `!=0`（[] 也算 true）
+    → 没恢复 var232 → 401 战斗之后同档的 392 全错（18 条）。改成 `if self._var(232) != 0:`。
+  - 雪葬 else 分支原来是「242 风格」的通用块 → 273 冰花LV2 需要 per-sid：
+    `val=a[3].to_i + actor.power3`（195×1.25）、oldecombo-=val、estatus[273][target]=a[4]/100、
+    edebuff 加 [4/6,242,val] + [6/8,273,0]。
+    顺手按 ruby 1611-1709 拆了 242 / 335,357 / 273 / 336 / 229 各分支（AOE 分支此前只做了 242）。
+  - estatus[273] 回复削减：erecover / erecover2 里 `value *= 1 - estatus[273][q]`。
+  - enemy_end_debuff 273：封回血到期 → estatus[273][q]=0。
+- 调试技巧：TracePoint 每次 line 做 `t.binding.eval('self')` 会**扰动** ruby 结果（405: 8832797 vs 1276194）。
+  改成 :call 时（battle_init）记 `$dsh_cur_pr`、:line 里只读它的 ivar 就不扰动。
+- 验证：401-426 537/537；gold 172/0/2 + 342/342；unittest 117 OK；全量 426 见下。
+
 ## 今日已完成（2026-12-25 · 八）· 新档 388-400（232 只，2 条 → 0）
 
 - 388 无怪；389-397/399 全绿；**398、400（地图 303）各 1 条：eid 388 梦多古 evid 9 → 神圣劝化 138**。

@@ -412,6 +412,22 @@ class GameActor:
                 return True
         return False
 
+    def del_all_buff(self) -> None:
+        """`15:81` del_all_buff：战斗中只做 var232 的删除（$nowbattle=true）。"""
+        v = self._var(232)
+        if v == 0 or not isinstance(v, list):
+            return
+        if self.check_buff(39):                         # 刷新球
+            self.state.set_var(183, [0] * 12)
+        dels = []
+        for j in v:
+            if j and len(j) > 4 and j[4] is None \
+                    and j[0] not in (32, 46, 47, 25):
+                dels.append(j)
+        for j in dels:
+            while j in v:
+                v.remove(j)
+
     def get_buff_time(self, buff_id: int) -> int:
         """`Game_Actor#get_buff_time`（82264575_主角BUFF处理.rb:63-69）。"""
         buffs = self._var(232)
