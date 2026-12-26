@@ -3073,7 +3073,7 @@ class EnemyProperty:
                 return True
             if self.ebkb[target] > 0:
                 return False
-            if self.emirror[target] is None:      # 并非幻象
+            if target >= len(self.emirror) or self.emirror[target] is None:  # 并非幻象
                 if self.devotion:                # 祭礼光环
                     self.exuanyun(target, 4)
                     self._epassbreak(target, 4)

@@ -1,5 +1,13 @@
 # 面板侧日志（NOTES）
 
+## 2026-12-26 · 四：TODO 重梳 + emirror 越界修复
+
+- TODO.md 重梳：旧 1743 行流水 → TODO_ARCHIVE.md；新 TODO = 阶段表 / 阶段 0 两条线 / DoD / 下一步
+- 445 档：440–445 扫出 IndexError（152 妖术 self.emirror[target] 越界，ruby 越界取是 nil）→ 修
+  440–445：一致 32/58 → 56/34
+- 427–439 仍 150 差；440–445 余 34 差（153 法球 16、enemy_lose_pass 6、numeric 12）
+
+
 ## 2026-12-26 · 三：妖术频率 / 188 否决挂饰 / 微光披风主动
 
 - 152 妖术只 turn0 放一次（mturn=1==mfight.size 后不再 my_skill）
@@ -10,7 +18,7 @@
 
 - 玩家通用被动 150 神圣霜冻光环 / 301 我方恩赐解脱 / 330 灵动迅捷
 - _bluehat_in_party 按对象身份（ruby include? 是 Object#==）→ shield 80 而非 85
-- 玩家主动技能 152 妖术 + epassbreak；world var183=[152] 时每回合都施放妖术
+- 玩家主动技能 152 妖术 + epassbreak；world var183=[152] 时 152 妖术只 turn0 放一次
 - 427-439：210 只，205 → 150 差（153 法球 132 / 155 被动 2）
 - 449 迷幻噩梦 @world350(HP6808058,妖术)：5710124；换 157 假腿 → 5568233（-59 蓝 122 回合）
 
