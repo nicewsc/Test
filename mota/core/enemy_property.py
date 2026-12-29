@@ -4699,6 +4699,66 @@ class EnemyProperty:
                                 _base * self.mphysicaldef * self.emakedamage[q] - d, 0))
                     self.oldmshield -= float(a[1])
                     self.mshield = self.actor.rshield(self.oldmshield)
+        elif sid == 174:                       # 1001-1010 追踪导弹
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self.actor.hprate >= self.actor.sprate:
+                skilldmg += self.magicdam0(q, float(a[0]))
+                self.mxuanyun(int(a[1]))
+            else:
+                skilldmg += self.ephysicaldam0(q, float(a[0]))
+                val = min(self.actor.sp - self.spcost, float(a[2]))
+                self.spcost += val
+        elif sid == 176:                       # 1011-1017 激光
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            skilldmg += self.summon_injured(self.eholydam(float(a[0])))
+            self.check_sumalive()
+            val = float(a[1]) / 100
+            self.oldmshield = int(self.oldmshield * (1 - val))
+            self.mshield = self.actor.rshield(self.oldmshield)
+        elif sid == 192:                       # 1064-1103 猛毒缠身
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            skilldmg += self.summon_injured(self.poison_damage(q, int(a[0])))
+            self.check_sumalive()
+            if not (not self.have_skill(q, 223) and self._var(226) != 0
+                    and self._v226(4) == 7):
+                val = int(a[1])
+                if not self.have_skill(q, 223) and self._var(226) != 0 \
+                        and self._v226(21) == 5:
+                    val -= 1
+                check = False
+                for i in self.afterevent:
+                    if i[0] == 14:
+                        i[1] += val
+                        check = True
+                        break
+                if not check and val > 0:
+                    if not self._switch(212):
+                        self.afterevent.append([14, val])
+                    else:
+                        self.afterevent.append([14, 2 * val])
+            if self.have_skill(q, 142) and self._v226(4) < 7:   # 毒素烙印
+                check = False
+                for i in self.afterevent:
+                    if i[0] == 8:
+                        i[1] += int(self.eskill[q][142])
+                        check = True
+                        break
+                if not check:
+                    if self._var(226) != 0 and self._v226(21) == 5:
+                        if not self._switch(212):
+                            self.afterevent.append([8, int(self.eskill[q][142]) - 1])
+                        else:
+                            self.afterevent.append([8, 2 * int(self.eskill[q][142]) - 2])
+                    else:
+                        if not self._switch(212):
+                            self.afterevent.append([8, int(self.eskill[q][142])])
+                        else:
+                            self.afterevent.append([8, 2 * int(self.eskill[q][142])])
+        elif sid == 275:                       # 1576-1578 爆破起飞
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            self.edebuff[q].append([
+                int(a[0]) + 1, self.efight[q][self.eturn[q]], q,
+                [float(a[1]), float(a[2]), int(a[3]), int(a[4])]])
         else:
             raise NotImplementedError(
                 "怪物主动技能 %d 未复刻：65115778:46-1734" % sid)
