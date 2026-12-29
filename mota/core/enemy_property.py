@@ -1708,7 +1708,7 @@ class EnemyProperty:
             if self.actor.check_buff(21) and self.mequip_has(194):
                 raise NotImplementedError(
                     "超凡否决挂坠未复刻：96098059:1853-1859")
-        for eid in (194, 136, 193, 128):
+        for eid in (194, 136, 128):
             if self.mequip_has(eid):
                 raise NotImplementedError(
                     "破隐/否决装备 %d 未复刻：96098059:1834-1945" % eid)
@@ -1742,8 +1742,33 @@ class EnemyProperty:
                     self.ehp[self.rtarget] -= self.mrealdam(
                         self.rtarget, vcs * self.mtd_extra(self.rtarget))
                     self.ma = savema
-                    if self.ehp[self.rtarget] <= 0:
-                        self.enemy_dead(self.rtarget)
+                elif self.mequip_has(193):            # 1885-1899 蝴蝶
+                    vcs = 3
+                    savema = self.ma
+                    self.ma = self.ma * 1.8
+                    self._add_edamage(self.counterskill2(self.rtarget))
+                    dam = min(
+                        self.mrealdam(
+                            self.rtarget,
+                            vcs * (self.mturn_damage(self.rtarget)
+                                   - self.mtd_extra(self.rtarget))),
+                        self.ehp[self.rtarget])
+                    self.ehp[self.rtarget] -= dam
+                    if self.mvampire > 0:
+                        self.edamage -= self.mrecover2(self.mvampire * dam)
+                    if self.mequip_has(180) or self.mequip_has(201):
+                        self._est_set(180, 1)
+                        self.edamage -= self.mrecover2(min(
+                            self.mrealdam(
+                                self.rtarget,
+                                vcs * self.mtd_steal(self.rtarget)),
+                            self.ehp[self.rtarget]))
+                        self._est_set(180, None)
+                    self.ehp[self.rtarget] -= self.mrealdam(
+                        self.rtarget, vcs * self.mtd_extra(self.rtarget))
+                    self.ma = savema
+                if self.ehp[self.rtarget] <= 0:
+                    self.enemy_dead(self.rtarget)
 
     # ------ battle_init 内部工具
 
@@ -4772,7 +4797,9 @@ class EnemyProperty:
                     self.mshield = self.actor.rshield(self.oldmshield)
         elif sid == 174:                       # 1001-1010 追踪导弹
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
-            if self.actor.hprate >= self.actor.sprate:
+            _hprate = float(self.actor.hp) / float(self.actor.maxhp or 1)
+            _sprate = float(self.actor.sp) / float(self.actor.maxsp or 1)
+            if _hprate >= _sprate:
                 skilldmg += self.magicdam0(q, float(a[0]))
                 self.mxuanyun(int(a[1]))
             else:
