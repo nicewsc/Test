@@ -1501,6 +1501,21 @@ class EnemyProperty:
                     if self.state.map_id == 3 and not mzmcheck \
                             and self.ecanspell[q] == 0:
                         self.mturn = -1
+                elif sid == 172:                           # 1485-1491 战场轰炸
+                    _a = self.efight[q].pop()
+                    _b = self.efightvalue[q].pop()
+                    self.efight[q].append(0)
+                    self.efightvalue[q].append("")
+                    self.efight[q].append(_a)
+                    self.efightvalue[q].append(_b)
+                elif sid in (248, 287):                   # 1449-1457 断罪/生命献祭
+                    _a = self.efight[q].pop()
+                    _b = self.efightvalue[q].pop()
+                    for _ in range(int(str(_b).split("-")[2]) - 1):
+                        self.efight[q].append(0)
+                        self.efightvalue[q].append("")
+                    self.efight[q].append(_a)
+                    self.efightvalue[q].append(_b)
                 elif sid in (220, 397, 222, 235, 269, 248, 287, 241, 393,
                              172, 87, 365, 208, 211, 339, 391):
                     raise NotImplementedError(
