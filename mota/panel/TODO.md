@@ -1,5 +1,9 @@
 # TODO
 
+> **2026-12-30 现状**：A 线 1–552 全绿（9790 只、0 差）；B 线试点 ch1–3（590 万 evaluate 0 raise + 930 ruby 对拍）；
+> chapter_pools 已到 1–7 章；阶段 3 event_interp/event_scan 起步（634 图 / 1992 传送 / 可达 606）；
+> coverage_scan 425–439：224 次 ok 224（100%）；NotImplementedError 124 处。
+
 > 2026-12-26 重梳。旧版流水（全部「今日已完成」+ 旧待办）原样搬到 [TODO_ARCHIVE.md](TODO_ARCHIVE.md)。
 > 看懂这一页只要三件事：**现在在哪 → 还差什么 → 下一步做什么**。
 
