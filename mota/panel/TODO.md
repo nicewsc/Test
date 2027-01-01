@@ -140,3 +140,5 @@ python -m unittest discover -s mota/core/tests -p "test_*.py"
 python -m mota.core.tools.coverage_scan --limit 15 --offset 425 --quiet
 python -m mota.core.cli --save <存档> --eid 449 --evid 28
 ```
+
+- 2027-01-01：553–594 复核 604→707/707（补 5 类 + 183/186 + ecleardebuff inline 修复）；1–594 全量 10497 只一致 0 差
