@@ -5503,12 +5503,12 @@ class EnemyProperty:
                     self.check_sumalive()
                     self.ehp[q] = 0
                     self.afterevent.append([103, "%s-%s" % (i[3][2], i[3][3])])
-            else:
-                if i[1] not in EDEBUFF_WITH_TURN_EFFECT:
-                    # Ruby 的 case 落空 = 没有逐回合效果（如 5 沉默 / 6 祭礼沉默）
-                    continue
+            elif i[1] in EDEBUFF_WITH_TURN_EFFECT:
                 raise NotImplementedError(
                     "edebuff %r 的逐回合效果未复刻：65115778:2618-3327" % (i[1],))
+            # (case 落空 = 没有逐回合效果：如 5 沉默 / 6 祭礼沉默)
+            if i[0] == 0:                     # 65115778:3292-3294（同循环内，立即生效）
+                self.enemy_end_debuff(q, i)
         # 65115778:3296-3319 尾部：buff34/腾焰斗篷（样本恒无效果）；
         # mofang 抵消由 _add_edamage 的 setter 语义完成；知识之书未装备
         if self.actor.get_buff_time(34) > 0:
@@ -5517,10 +5517,7 @@ class EnemyProperty:
             skilldmg *= 1 - self._v226(30) * 0.05
         if skilldmg:
             self._add_edamage(skilldmg)
-        # 65115778:3292-3294：到期的 debuff 触发结束效果后移除
-        for i in self.edebuff[q]:
-            if i[0] == 0:
-                self.enemy_end_debuff(q, i)
+        # 65115778:3292-3294：到期效果已在上面循环内调用；这里只移除
         self.edebuff[q] = [x for x in self.edebuff[q] if x[0] != 0]
 
     def hskup(self, q: int) -> None:
