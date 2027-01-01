@@ -1935,7 +1935,49 @@ class EnemyProperty:
                 elif sid == 179:                      # 100-102 行 生机裂变
                     raise NotImplementedError("生机裂变（179）未复刻：96098059:100-102")
                 elif sid == 249:                      # 103-120 行 自然的呼唤
-                    raise NotImplementedError("自然的呼唤（249）未复刻：96098059:103-120")
+                    a = arg.split("-")
+                    thing = 0
+                    _sson = set()
+                    for _ss in (getattr(self.state, "self_switches", None) or []):
+                        try:
+                            if _ss[1]:
+                                _sson.add(tuple(_ss[0]))
+                        except Exception:
+                            pass
+                    for ev in (self.state.map_events or {}).values():
+                        ea = ev.attrs
+                        nm = ea.get("name") or ""
+                        x = ea.get("x") or 0
+                        if "EV" in nm or x < 5:
+                            continue
+                        cn = ""
+                        for pg in reversed(ea.get("pages") or []):
+                            c = pg.attrs.get("condition")
+                            ca = getattr(c, "attrs", c) or {}
+                            ok = True
+                            if ca.get("switch1_valid") and not self.state.switch(ca.get("switch1_id") or 0):
+                                ok = False
+                            if ca.get("switch2_valid") and not self.state.switch(ca.get("switch2_id") or 0):
+                                ok = False
+                            if ca.get("variable_valid") and self.state.var(ca.get("variable_id") or 0) < ca.get("variable_value", 0):
+                                ok = False
+                            if ca.get("self_switch_valid") and (self.state.map_id, ea.get("id"), ca.get("self_switch_ch")) not in _sson:
+                                ok = False
+                            if ok:
+                                g = pg.attrs.get("graphic")
+                                cn = (g.attrs.get("character_name") or "") if g is not None else ""
+                                break
+                        if cn:
+                            thing += 1
+                    val = int(a[1]) + int(a[3]) * thing
+                    val2 = max(int(a[2]) - int(a[3]) * thing, 30)
+                    for _ in range(int(a[0])):
+                        idx = len(self.elist)
+                        while len(self.emirror) <= idx:
+                            self.emirror.append(None)
+                        self.emirror[idx] = "%d-%d-100-100-100-0" % (val, val2)
+                        self.elist.append(self.elist[q])
+                        self.evlist.append(self.evlist[q])
                 else:
                     raise NotImplementedError(
                         "scope5 技能 %d 未复刻：96098059:44-121" % sid)
@@ -4880,6 +4922,72 @@ class EnemyProperty:
                 skilldmg += self.magicdam0(q, float(a[1]))
                 self.fairycost += int(a[0])
                 self.afterevent.append([100, int(a[0])])
+        elif sid == 183:                       # 1029-1031 活血术
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            self.edebuff[self.rtarget].append([
+                int(a[0]), self.efight[q][self.eturn[q]], q,
+                float(a[1]) / 100, True])
+        elif sid == 186:                       # 1032-1040 极寒风暴
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            self.edebuff[q].append([
+                int(a[0]), self.efight[q][self.eturn[q]], q,
+                self.efightvalue[q][self.eturn[q]]])
+            self.oldmcombo -= int(a[1]) * self.mdecelresi
+            self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            self.ecanspell[q] = -1
+            if self.ecanattack[q] < int(a[0]):
+                self.ecanattack[q] = -1
+            self.edizzy[q] = -1
+            if self.ebkb[q] != 1 and self._est(317) is None:
+                self.ebkb[q] = 2
+        elif sid == 181:                       # 488-498 法力黑洞
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            if self._est(233) is not None:     # 回音坚盾
+                self._est_set(233, None)
+                if self.ebkb[q] == 0:
+                    self.exuanyun(q, int(a[0]))
+            else:
+                self.mxuanyun(int(a[0]))
+                if self._no_summon():
+                    skilldmg += self.eholydam(max(
+                        (self.actor.maxsp - self.actor.sp + self.spcost)
+                        / float(self.actor.maxsp) * float(a[1]) * self.actor.maxhp, 0))
+        elif sid == 182:                       # 1018-1028 牺牲
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            val = self.ehp[q] * (float(a[0]) / 100)
+            val2 = val * (float(a[1]) / 100)
+            if self.ehp[q] / self.emaxhp[q] > float(a[2]) / 100:
+                skilldmg += self.summon_injured(self.magicdam(q, val2))
+            else:
+                skilldmg += self.summon_injured(self.eholydam(val))
+            self.check_sumalive()
+            self.ehp[q] -= val
+        elif sid == 347:                       # 1123-1149 查克拉魔法
+            a = str(self.efightvalue[q][self.eturn[q]]).split("-")
+            jhzt = int(a[1])
+            sgly = int(a[0])
+            if not self.have_skill(q, 223) and self._var(226) != 0 and self._v226(21) == 5:
+                sgly -= 1
+                jhzt -= 1
+            check = False
+            for i in self.afterevent:
+                if i[0] == 29:
+                    i[1] += jhzt
+                if i[0] == 30:
+                    i[1] += sgly
+                    check = True
+                    break
+            if not check:
+                if not self._switch(212):
+                    if jhzt > 0:
+                        self.afterevent.append([29, jhzt])
+                    if sgly > 0:
+                        self.afterevent.append([30, sgly])
+                else:
+                    if jhzt > 0:
+                        self.afterevent.append([29, 2 * jhzt])
+                    if sgly > 0:
+                        self.afterevent.append([30, 2 * sgly])
         elif sid == 287:                       # 1502-1511 生命献祭
             a = str(self.efightvalue[q][self.eturn[q]]).split("-")
             val = self.ehp[q] * (float(a[0]) / 100)
@@ -5335,6 +5443,39 @@ class EnemyProperty:
                     self._est_set(312, False)
                     self.oldmcombo += i[2] * self.mdecelresi
                     self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+            elif i[1] == 183:                 # 2956-2962 活血术
+                if self.ehp[q] > 0:
+                    _hv = (self.emaxhp[q] - self.ehp[q]) * i[3]
+                    self.ehp[q] += self.erecover(q, _hv)
+                    if self.check_player_nec():
+                        self.edamage -= 3 * (self.erecover2(q, _hv)
+                                             - self.erecover(q, _hv))
+            elif i[1] == 186:                 # 2792-2814 极寒风暴
+                _a186 = str(i[3]).split("-")
+                if self.ecanattack[q] == 0:
+                    self.ecanattack[q] = -1
+                if self.ecanspell[q] >= 0:
+                    i[0] = 0
+                    if self.ebkb[q] == 2 and self._est(317) is None:
+                        self.ebkb[q] = 0
+                    self.oldmcombo += int(_a186[1]) * self.mdecelresi
+                    self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                    skilldmg += self.summon_injured(self.magicdam(q, float(_a186[3])))
+                    self.check_sumalive()
+                    self.ehp[q] -= self.backlashdam(q, float(_a186[3]))
+                    self.eskill_break(q)
+                else:
+                    skilldmg += self.summon_injured(self.magicdam(q, float(_a186[2])))
+                    self.check_sumalive()
+                    if i[0] == 0:
+                        self.oldmcombo += int(_a186[1]) * self.mdecelresi
+                        self.mcombo = math.sqrt(max(self.oldmcombo, 0)) / 10.0
+                        self.ecanspell[q] = 0
+                        if self.ecanattack[q] == -1:
+                            self.ecanattack[q] = 0
+                        self.edizzy[q] = 0
+                        if self.ebkb[q] == 2 and self._est(317) is None:
+                            self.ebkb[q] = 0
             elif i[1] == 172:                 # 2932-2955 战场轰炸
                 val = 0
                 if self._no_summon():
@@ -6342,9 +6483,9 @@ class EnemyProperty:
             if i[0] == 0:
                 self.player_end_debuff(i)
         if self.actor.get_buff_time(34) > 0:
-            raise NotImplementedError("buff34 未复刻：37263335:666-668")
+            skilldmg *= 1 + 0.5 * self.actor.get_buff_time(34)
         if self._v226(30) is not None and self._v226(21) > 0:
-            raise NotImplementedError("腾焰斗篷未复刻：37263335:669-671")
+            skilldmg *= 1 - self._v226(30) * 0.05
         if self._est(333):
             skilldmg = 0
         elif self.mofang >= skilldmg and skilldmg > 0:
@@ -6501,9 +6642,9 @@ class EnemyProperty:
             pass
         # ---- 37263335:1067-1098 的 skilldmg 尾段（和 mcleardebuff 的 666-696 同构）
         if self.actor.get_buff_time(34) > 0:
-            raise NotImplementedError("buff34 未复刻：37263335:1067-1069")
+            skilldmg *= 1 + 0.5 * self.actor.get_buff_time(34)
         if self._v226(30) is not None and self._v226(21) > 0:
-            raise NotImplementedError("腾焰斗篷未复刻：37263335:1070-1072")
+            skilldmg *= 1 - self._v226(30) * 0.05
         if self._est(333):
             skilldmg = 0
         elif self.mofang >= skilldmg and skilldmg > 0:
@@ -7394,9 +7535,11 @@ class EnemyProperty:
         """`5552905:2167`。"""
         val = 0
         if self.mequip_has(181) and not self.havedamage:
-            raise NotImplementedError("恐鳌之心未复刻：5552905:2169-2170")
+            val += min(int(self.actor.maxhp * self.turncount * 0.001),
+                       self.actor.maxhp // 10)
         elif self.mequip_has(158) and not self.havedamage:
-            raise NotImplementedError("二阶恐鳌之戒未复刻：5552905:2171-2172")
+            val += min(int(self.actor.maxhp * self.turncount * 0.0005),
+                       self.actor.maxhp // 20)
         if self._v226(25) >= 1 and not self.actor.check_buff(4) and not self.mequip_has(75):
             val2 = max(self.edamage, -self.actor.maxhp // 20)
         else:
